@@ -4,6 +4,11 @@ A supervisor-orchestrated multi-agent team that automates the compliance loop a
 Technical Program Manager runs by hand: **analyze risk → triage findings → validate
 controls → draft remediation**. LangGraph / LangChain 1.x, running **Claude Sonnet 5**.
 
+**Live demo:** <https://agentic-compliance-team-asd5c5ecia-uc.a.run.app> — no passcode, but
+every question spends real money, so there are caps. Deployed on **Google Cloud Run**; it
+scales to zero, so the first visit after an idle period waits roughly half a minute while the
+container warms up and shows a spinner.
+
 ```
                  ┌──────────────────────┐
    user ───────▶ │      supervisor      │ ──▶ FINISH
@@ -60,7 +65,7 @@ Because this is a compliance tool, the scaffold demonstrates the controls it pre
 | [specs/agentic_compliance_team.md](specs/agentic_compliance_team.md) | The spec — architecture YAML, non-functional requirements, Gherkin scenarios |
 | [AGENTS.md](AGENTS.md) | Static context for coding agents: stack, conventions, hard rules |
 | [DATA.md](DATA.md) | Data provenance — what is synthetic, what is derived, what is deliberately not committed |
-| [DEPLOY.md](DEPLOY.md) | Container deployment: ECS Express Mode or Cloud Run, with what each costs |
+| [DEPLOY.md](DEPLOY.md) | Container deployment: Cloud Run (what is live) and ECS Express Mode, with what each costs |
 | [RUNBOOK.md](RUNBOOK.md) | End-to-end implementation (13 phases), routine procedures, monitoring, troubleshooting, incident response |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, verification commands, house rules |
 | [SECURITY.md](SECURITY.md) | Threat model, the controls in the harness, disclosure process |
@@ -97,9 +102,31 @@ turn's latency / model calls / tokens from the audit trail. Runtime knobs (env):
 `SSAE No. 18`; see `DATA.md`), `APP_PUBLIC` (`1` serves the endpoint with no passcode — an
 explicit decision, so a passcode that failed to resolve still fails closed), `AGENT_AUDIT_PATH`
 and `AGENT_AUDIT_SHARD` (where the audit trail is written, and whether each process gets its
-own file — see **The audit trail is the ledger** below). Container deployment to
-Amazon ECS Express Mode or Google Cloud Run, and what each costs: `DEPLOY.md`. App Runner was
-the original target and closed to new customers on 30 April 2026.
+own file — see **The audit trail is the ledger** below).
+
+## Where it is deployed
+
+**Google Cloud Run**, `us-central1`, 1 vCPU / 2 GB, `--min-instances 0 --max-instances 2`,
+startup CPU boost on, second-generation execution environment. The API key and the audit
+bucket are mounted from Secret Manager and Cloud Storage; nothing sensitive is in the image.
+
+AWS App Runner was the original target. It **closed to new customers on 30 April 2026**, and
+its documented successor, Amazon ECS Express Mode, is not a like-for-like swap on price: App
+Runner billed provisioned memory while idle and vCPU only while serving, whereas Fargate bills
+both continuously and Express Mode always provisions an Application Load Balancer, a fixed
+charge that survives scaling to zero. That is roughly $50/month against App Runner's $10–20.
+
+Cloud Run costs about **$0** for this workload — it scales to zero and has no load balancer to
+pay for — and the free tier covers portfolio traffic several times over. The trade is a cold
+start on the first visit. `DEPLOY.md` has both paths in full, with the numbers and the
+Streamlit-specific flags (`--session-affinity` and `--timeout 3600` are requirements, not
+tuning). The container has no AWS dependency at runtime, so the host does not constrain the
+model path.
+
+One thing the move costs: `CLAUDE_PLATFORM=aws` signs requests with SigV4 from a task role,
+which is the only configuration with no long-lived key in it, and it exists only on AWS. On
+Cloud Run the key lives in Secret Manager, scoped to a Console workspace with a hard spend
+limit. See `SECURITY.md`.
 
 
 Smoke tests that need no API key:
