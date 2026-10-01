@@ -1,0 +1,50 @@
+{
+  "_note": "The same scan after remediation. Synthetic.",
+  "evidence_type": "sast_scan",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "tool": "semgrep",
+  "ruleset": "p/python p/security-audit p/secrets",
+  "scan_date": "2026-09-12",
+  "commit": "c7d8e903",
+  "lines_scanned": 18510,
+  "findings": [
+    {
+      "id": "SAST-001",
+      "cwe": "CWE-78",
+      "severity": "critical",
+      "status": "fixed",
+      "title": "OS command injection in patch application",
+      "location": "agent/patch_apply.py:84",
+      "detail": "shell=True removed; argument list passed directly to subprocess.run.",
+      "first_detected": "2026-07-20",
+      "fixed_at": "2026-09-11"
+    },
+    {
+      "id": "SAST-002",
+      "cwe": "CWE-798",
+      "severity": "high",
+      "status": "suppressed",
+      "title": "Hardcoded credential in test fixture",
+      "location": "tests/fixtures/github_client.py:12",
+      "detail": "Confirmed non-functional placeholder token used only in unit tests.",
+      "first_detected": "2026-08-30",
+      "suppression": {
+        "reason": "Non-functional placeholder in a unit-test fixture; verified against the GitHub API as invalid.",
+        "approved_by": "appsec@example.com",
+        "expires": "2027-03-31"
+      }
+    },
+    {
+      "id": "SAST-003",
+      "cwe": "CWE-327",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "Weak hash algorithm (MD5) used for cache key",
+      "location": "agent/cache.py:31",
+      "detail": "Replaced with SHA-256 in 9f2c41ab.",
+      "first_detected": "2026-06-11",
+      "fixed_at": "2026-09-02"
+    }
+  ]
+}

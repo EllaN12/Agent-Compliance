@@ -1,0 +1,8 @@
+# sshd_config - bastion host (SYS-001)
+Port 22
+Protocol 2
+PermitRootLogin yes
+PasswordAuthentication yes
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 6

@@ -1,0 +1,42 @@
+{
+  "_note": "Structured extract of a vendor's SOC 2 Type II report - the form a GRC team records in a vendor assurance register. Synthetic; Atlas Identity is not a real company.",
+  "evidence_type": "soc2_report",
+  "vendor": "Atlas Identity Corp.",
+  "system_id": "SYS-007",
+  "service": "Workforce single sign-on and directory services for the Learning Platform API",
+  "report_type": "SOC 2 Type II",
+  "service_auditor": "Copperfield & Vance LLP",
+  "report_date": "2026-08-20",
+  "period_start": "2025-07-01",
+  "period_end": "2026-06-30",
+  "bridge_letter": {
+    "issued": "2026-09-02",
+    "covers_through": "2026-08-31",
+    "statement": "Management is not aware of any material changes to the system or to the effectiveness of controls between 1 July 2026 and 31 August 2026."
+  },
+
+  "opinion": {
+    "type": "unqualified",
+    "basis": null,
+    "text": "In our opinion, the controls were suitably designed and operated effectively throughout the period 1 July 2025 to 30 June 2026 to provide reasonable assurance that the service commitments and system requirements were achieved based on the applicable trust services criteria."
+  },
+
+  "trust_services_categories": ["Security", "Availability", "Confidentiality"],
+
+  "subservice_organizations": [
+    {
+      "name": "Meridian Hosting Group",
+      "service": "Cloud infrastructure",
+      "method": "inclusive",
+      "separate_report_obtained": true
+    }
+  ],
+
+  "complementary_user_entity_controls": [
+    {"id": "CUEC-01", "description": "User entities are responsible for defining role-to-group mappings in the Atlas directory.", "met_by_us": true, "owner": "learning@example.com"},
+    {"id": "CUEC-02", "description": "User entities are responsible for enforcing session timeout policy in their own applications.", "met_by_us": true, "owner": "learning@example.com"},
+    {"id": "CUEC-03", "description": "User entities are responsible for reviewing privileged role assignments quarterly.", "met_by_us": true, "owner": "compliance@example.com"}
+  ],
+
+  "testing_exceptions": []
+}

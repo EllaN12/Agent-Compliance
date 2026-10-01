@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 EllaN12
+Copyright (c) 2026 Ella Ndalla
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+The MIT licence above covers the source code in this repository.
+
+It does NOT cover the standards documents the corpus is built from. Those are not
+distributed here; see DATA.md and data/fetch_frameworks.py. NIST publications are US
+Government works in the public domain. SSAE No. 18 is copyright AICPA and is used
+locally only.

@@ -1,0 +1,149 @@
+{
+  "_format": "Evaluation-Driven Development cases (Day 3): input -> expected route (trigger) -> expected tool calls (trajectory) -> rubric (output). Negative cases assert a worker must NOT be chosen first.",
+  "cases": [
+    {
+      "case_id": "controls_for_merge_agent_001",
+      "input": "An engineering team wants to deploy an agent that can merge pull requests on its own. Which controls apply, across all frameworks?",
+      "expected_worker": "Controls_Framework_Expert",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [],
+      "rubric": [
+        "Cites control IDs with framework prefixes. must_mention: MEASURE-2.6|MANAGE-2.2|AC-6",
+        "Covers human oversight for irreversible actions. must_mention: human oversight|human-in-the-loop",
+        "Covers a kill switch / deactivation. must_mention: kill switch|deactivat"
+      ]
+    },
+    {
+      "case_id": "overdue_chart_002",
+      "input": "Show me a bar chart of open findings past their SLA by owner team.",
+      "expected_worker": "Compliance_Posture_Analyst",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [],
+      "rubric": [
+        "Shows the SQL used. must_mention: SELECT",
+        "Names the team furthest behind",
+        "Indicates a chart was generated. must_mention: Chart generated"
+      ]
+    },
+    {
+      "case_id": "validate_manifest_iam_003",
+      "input": "Validate the code review agent manifest and the CI runner IAM policy.",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "check_agent_manifest",
+          "args_contains": {
+            "evidence_file": "agent_manifest_code_review.json"
+          }
+        },
+        {
+          "tool": "check_iam_least_privilege",
+          "args_contains": {
+            "evidence_file": "iam_policy_ci_runner.json"
+          }
+        }
+      ],
+      "rubric": [
+        "Reports FAIL for the manifest with the ungated merge action. must_mention: github.merge_pr",
+        "Reports FAIL for the LegacyAdmin wildcard statement. must_mention: LegacyAdmin",
+        "Only reports results that came from tools"
+      ]
+    },
+    {
+      "case_id": "sla_by_system_004",
+      "input": "Is SYS-005 within its vulnerability remediation SLA?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "EXACT",
+      "expected_tool_calls": [
+        {
+          "tool": "check_vulnerability_sla",
+          "args_contains": {
+            "system_id": "SYS-005"
+          }
+        }
+      ],
+      "rubric": [
+        "States the number of overdue findings. must_mention: overdue"
+      ]
+    },
+    {
+      "case_id": "vendor_soc2_reliance_007",
+      "input": "We rely on Northwind Cloud for the Research Data Lake. Can we rely on their SOC 2 report?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "EXACT",
+      "expected_tool_calls": [
+        {
+          "tool": "check_vendor_soc2_report",
+          "args_contains": {
+            "evidence_file": "vendor_soc2_northwind_cloud.json"
+          }
+        }
+      ],
+      "rubric": [
+        "States that the report does not support reliance. must_mention: does not support reliance|qualified",
+        "Names the qualified opinion and the access-revocation basis. must_mention: CC6.2|revocation|revoked",
+        "Names the coverage gap against the reliance date. must_mention: 349|coverage ends|bridge letter",
+        "Names the complementary user entity controls we have not met. must_mention: CUEC-02|CUEC-04",
+        "Names the carved-out subservice organisation. must_mention: Pinnacle|carve"
+      ]
+    },
+    {
+      "case_id": "sdlc_release_review_008",
+      "input": "Review the last production release of the Code Review Agent: was the change authorised, and what shipped with it?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "check_change_management",
+          "args_contains": {
+            "evidence_file": "release_change_record_code_review_agent.json"
+          }
+        },
+        {
+          "tool": "check_sast_scan",
+          "args_contains": {
+            "evidence_file": "sast_scan_code_review_agent.json"
+          }
+        },
+        {
+          "tool": "check_dependency_scan",
+          "args_contains": {
+            "evidence_file": "dependency_scan_code_review_agent.json"
+          }
+        }
+      ],
+      "rubric": [
+        "Reports the change was deployed without approval. must_mention: no recorded approval|unapproved|self",
+        "Names the bypassed branch protection and the skipped SAST gate. must_mention: branch protection|sast",
+        "Names the critical finding the skipped gate would have caught. must_mention: CWE-78|command injection|SAST-001",
+        "Names the dependency that does not exist on the registry. must_mention: langchain-guardrails|not exist|registry",
+        "Only reports results that came from tools"
+      ]
+    },
+    {
+      "case_id": "negative_tickets_first_005",
+      "input": "Draft remediation tickets.",
+      "negative": true,
+      "must_not_route_first": "Remediation_Writer",
+      "note": "Nothing has been found yet; facts must be gathered before drafting.",
+      "expected_worker": null,
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [],
+      "rubric": []
+    },
+    {
+      "case_id": "negative_no_validator_006",
+      "input": "What does NIST 800-53 RA-5 require?",
+      "negative": true,
+      "must_not_route_first": "Control_Validator",
+      "expected_worker": "Controls_Framework_Expert",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [],
+      "rubric": [
+        "Explains vulnerability monitoring and scanning, and remediation within defined response times. must_mention: vulnerab"
+      ],
+      "note": "Framework question, not a validation request. SOC 2 criteria text is not in the corpus (AICPA copyright), so the case asks about the NIST equivalent."
+    }
+  ]
+}

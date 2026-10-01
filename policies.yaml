@@ -1,0 +1,49 @@
+# Structural gating for the Agentic Compliance Team (Day 5 "Policy Server", Day 3 read/draft/act ladder).
+# Deterministic rules enforced by agents/harness.py before every tool call - no LLM involved.
+#
+# Tiers:
+#   read_only      may fetch, query, or describe; cannot mutate state
+#   draft_only     may produce content for human review; cannot send or commit
+#   action_allowed may execute irreversible operations - each such tool must also be listed
+#                  under requires_approval and is blocked until a human approves it at runtime
+version: 1
+
+environments:
+  dev:
+    blocked_tools: []
+  prod:
+    # Ad-hoc evidence listing is a dev convenience; in prod the validator works from named files.
+    blocked_tools: [list_evidence_files]
+
+workers:
+  Controls_Framework_Expert:
+    tier: read_only
+    allowed_tools: []            # RAG chain - no tools, retrieval only
+
+  Compliance_Posture_Analyst:
+    tier: read_only
+    allowed_tools: []            # NL->SQL subgraph; SQL is guarded by is_safe_select + mode=ro
+
+  Control_Validator:
+    tier: read_only
+    allowed_tools:
+      - list_evidence_files
+      - check_iam_least_privilege
+      - check_ssh_hardening
+      - check_tls_configuration
+      - check_agent_manifest
+      - check_vulnerability_sla
+      - check_vendor_soc2_report  # assesses a vendor SOC 2 report for reliance
+      - check_sast_scan           # in-house SDLC: static analysis results
+      - check_dependency_scan     # in-house SDLC: software composition analysis
+      - check_change_management   # in-house SDLC: production change records
+      - check_policy_governance   # is a policy approved, owned, current
+      - check_policy_coverage     # policy set vs the control catalogue
+      - verify_remediation       # re-runs the check that a finding was closed against
+
+  Remediation_Writer:
+    tier: action_allowed
+    allowed_tools:
+      - create_jira_ticket       # irreversible: files a ticket in the tracker
+    requires_approval:
+      - create_jira_ticket       # blocked until a human approves it at runtime

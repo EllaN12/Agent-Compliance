@@ -1,0 +1,18 @@
+# Agentic Compliance Team - pinned (Day 5: pin every library; verified 2026-09-21)
+langgraph==1.2.11
+langgraph-checkpoint-sqlite==3.1.1
+langchain==1.4.2
+langchain-core==1.6.3
+langchain-anthropic==1.7.2
+anthropic[aws]==1.7.0
+langchain-chroma==1.1.0
+langchain-text-splitters==1.1.2
+chromadb==1.5.9
+pydantic==2.13.5
+pandas==3.0.6
+SQLAlchemy==2.0.54
+plotly==7.1.0
+streamlit==1.64.0
+PyYAML==6.0.3
+python-dotenv==1.2.3
+# System dependency (not pip): poppler-utils, for pdftotext -> agents/corpus.py

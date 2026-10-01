@@ -1,0 +1,19 @@
+{
+  "principal": "svc-lit-review-agent@example.com",
+  "system_id": "SYS-004",
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadPapers",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::research-papers/*"]
+    },
+    {
+      "Sid": "WriteSummaries",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject"],
+      "Resource": ["arn:aws:s3:::research-summaries/*"]
+    }
+  ]
+}

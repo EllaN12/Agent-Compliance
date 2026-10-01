@@ -1,0 +1,48 @@
+{
+  "_note": "The same scan after remediation. Synthetic.",
+  "evidence_type": "dependency_scan",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "tool": "osv-scanner",
+  "scan_date": "2026-09-12",
+  "commit": "c7d8e903",
+  "manifest": "requirements.txt",
+  "packages": [
+    {
+      "name": "pyopenssl",
+      "version": "23.2.0",
+      "pinned": true,
+      "registry_status": "found",
+      "vulnerabilities": []
+    },
+    {
+      "name": "requests",
+      "version": "2.32.4",
+      "pinned": true,
+      "registry_status": "found",
+      "vulnerabilities": []
+    },
+    {
+      "name": "pyyaml",
+      "version": "6.0.3",
+      "pinned": true,
+      "registry_status": "found",
+      "vulnerabilities": []
+    },
+    {
+      "name": "internal-telemetry",
+      "version": "1.4.0",
+      "pinned": true,
+      "registry_status": "found",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2026-1503",
+          "severity": "medium",
+          "cvss": 5.3,
+          "summary": "Log injection via unescaped span attributes.",
+          "fixed_version": null
+        }
+      ]
+    }
+  ]
+}

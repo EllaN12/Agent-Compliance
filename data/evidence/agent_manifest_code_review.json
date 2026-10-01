@@ -1,0 +1,11 @@
+{
+  "agent_id": "code-review-agent",
+  "system_id": "SYS-005",
+  "owner": "devprod@example.com",
+  "intended_purpose": "Review pull requests and post suggested changes as comments.",
+  "allowed_tools": ["github.read_pr", "github.post_comment", "github.merge_pr"],
+  "irreversible_actions": ["github.merge_pr"],
+  "human_oversight": {},
+  "data_retention_days": 30,
+  "registered_in_ai_inventory": false
+}

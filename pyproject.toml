@@ -1,0 +1,29 @@
+[project]
+name = "agentic-compliance-team"
+version = "0.1.0"
+description = "A supervisor-orchestrated multi-agent team that automates the compliance loop: map risk to controls, triage findings, validate control implementation, draft and verify remediation."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { file = "LICENSE" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "S"]
+ignore = [
+    "E501",   # line length is handled by the formatter
+    "S101",   # assert is the point in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*"  = ["S", "E402"]
+"evals/*"  = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# test_harness.py and test_validator_tools.py are script-style (they call sys.exit at
+# import), which aborts collection. They are run directly instead - see CONTRIBUTING.md.
+# Converting them to pytest is open item OI-08.
+addopts = "-q --ignore=tests/test_harness.py --ignore=tests/test_validator_tools.py"

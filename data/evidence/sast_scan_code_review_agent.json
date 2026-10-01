@@ -1,0 +1,35 @@
+{
+  "_note": "Static application security testing results for an in-house service. Synthetic.",
+  "evidence_type": "sast_scan",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "tool": "semgrep",
+  "ruleset": "p/python p/security-audit p/secrets",
+  "scan_date": "2026-09-08",
+  "commit": "9f2c41ab",
+  "lines_scanned": 18422,
+  "findings": [
+    {
+      "id": "SAST-001", "cwe": "CWE-78", "severity": "critical", "status": "open",
+      "title": "OS command injection in patch application",
+      "location": "agent/patch_apply.py:84",
+      "detail": "subprocess.run(..., shell=True) with a branch name interpolated from the pull-request payload.",
+      "first_detected": "2026-07-20"
+    },
+    {
+      "id": "SAST-002", "cwe": "CWE-798", "severity": "high", "status": "suppressed",
+      "title": "Hardcoded credential in test fixture",
+      "location": "tests/fixtures/github_client.py:12",
+      "detail": "String literal matching a GitHub token pattern.",
+      "first_detected": "2026-08-30",
+      "suppression": {"reason": "false positive", "approved_by": null, "expires": null}
+    },
+    {
+      "id": "SAST-003", "cwe": "CWE-327", "severity": "medium", "status": "fixed",
+      "title": "Weak hash algorithm (MD5) used for cache key",
+      "location": "agent/cache.py:31",
+      "detail": "Replaced with SHA-256 in 9f2c41ab.",
+      "first_detected": "2026-06-11", "fixed_at": "2026-09-02"
+    }
+  ]
+}

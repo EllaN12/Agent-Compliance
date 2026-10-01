@@ -1,0 +1,34 @@
+{
+  "_note": "CI/CD change record for a production release of an in-house service. Synthetic.",
+  "evidence_type": "change_record",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "release": "2026.9.3",
+  "environment": "prod",
+  "commit": "9f2c41ab",
+  "pull_request": 4417,
+  "deployed_at": "2026-09-09T02:14:00Z",
+  "deployed_by": "code-review-agent",
+  "author": "code-review-agent",
+  "approvals": [],
+  "signed_commits": false,
+  "change_ticket": null,
+  "branch_protection": {
+    "required_reviews": 1,
+    "enforced": true,
+    "bypassed": true,
+    "bypassed_by": "code-review-agent",
+    "bypass_reason": "automerge: all status checks green"
+  },
+  "gates": {
+    "unit_tests": "passed",
+    "integration_tests": "passed",
+    "sast": "skipped",
+    "dependency_scan": "passed_with_findings",
+    "manual_approval": "not_required"
+  },
+  "artifacts": {
+    "sast_scan": "sast_scan_code_review_agent.json",
+    "dependency_scan": "dependency_scan_code_review_agent.json"
+  }
+}

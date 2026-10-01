@@ -1,0 +1,26 @@
+{
+  "_note": "The same policy after remediation. Synthetic.",
+  "evidence_type": "policy_document",
+  "policy_id": "POL-AC-001",
+  "title": "Access Control Policy",
+  "version": "4.0",
+  "owner": "security-grc@example.com",
+  "approved_by": "ciso@example.com",
+  "approved_date": "2026-09-08",
+  "effective_date": "2026-09-08",
+  "review_cadence_months": 12,
+  "last_reviewed": "2026-09-08",
+  "scope": "All production systems and the identities, human and non-human, that access them.",
+  "controls_addressed": ["AC-6", "CC6.1", "CC6.6", "SC-8", "A.8.24"],
+  "clauses": [
+    {"id": "AC-1", "text": "Access to production systems is granted on the principle of least privilege and only for the duration required to perform an assigned task."},
+    {"id": "AC-2", "text": "Privileged access is requested through the access management system, approved by the system owner, and reviewed quarterly."},
+    {"id": "AC-3", "text": "Service accounts are inventoried, are assigned an accountable owner, and must not hold wildcard permissions."},
+    {"id": "AC-4", "text": "Data in transit is protected with TLS 1.2 or higher using approved cipher suites."},
+    {"id": "AC-5", "text": "Internal services are not exposed to public networks without an approved exception."},
+    {"id": "AC-6", "text": "Multi-factor authentication is required for all administrative access, including access to third-party consoles."}
+  ],
+  "exceptions": [
+    {"id": "EXC-04", "description": "Break-glass administrative account retained on the bastion host.", "approved_by": "ciso@example.com", "expires": "2027-03-31"}
+  ]
+}

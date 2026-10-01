@@ -1,0 +1,40 @@
+{
+  "_note": "A later release of the same service, after the change process was corrected. Synthetic.",
+  "evidence_type": "change_record",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "release": "2026.9.4",
+  "environment": "prod",
+  "commit": "c7d8e903",
+  "pull_request": 4455,
+  "deployed_at": "2026-09-12T11:40:00Z",
+  "deployed_by": "deploy-pipeline",
+  "author": "code-review-agent",
+  "approvals": [
+    {
+      "approver": "devprod@example.com",
+      "approved_at": "2026-09-12T10:58:00Z",
+      "method": "pull_request_review"
+    }
+  ],
+  "signed_commits": true,
+  "change_ticket": "CHG-20419",
+  "branch_protection": {
+    "required_reviews": 1,
+    "enforced": true,
+    "bypassed": false,
+    "bypassed_by": null,
+    "bypass_reason": null
+  },
+  "gates": {
+    "unit_tests": "passed",
+    "integration_tests": "passed",
+    "sast": "passed",
+    "dependency_scan": "passed",
+    "manual_approval": "approved"
+  },
+  "artifacts": {
+    "sast_scan": "sast_scan_code_review_agent_remediated.json",
+    "dependency_scan": "dependency_scan_code_review_agent_remediated.json"
+  }
+}

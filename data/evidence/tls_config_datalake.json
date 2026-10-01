@@ -1,0 +1,10 @@
+{
+  "listener": "research-data-lake-lb-443",
+  "system_id": "SYS-001",
+  "min_protocol_version": "TLSv1.0",
+  "cipher_suites": [
+    "TLS_AES_256_GCM_SHA384",
+    "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+    "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+  ]
+}

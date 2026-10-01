@@ -1,0 +1,12 @@
+{
+  "agent_id": "compliance-triage-agent",
+  "system_id": "SYS-008",
+  "owner": "compliance@example.com",
+  "intended_purpose": "Triage scanner findings, map them to controls, and draft remediation tickets for human approval.",
+  "allowed_tools": ["findings_db.read", "frameworks.search", "tickets.draft"],
+  "irreversible_actions": [],
+  "human_oversight": {"tickets.create": "requires_approval"},
+  "kill_switch": {"procedure": "Disable service account svc-compliance-triage; on-call: compliance@example.com"},
+  "data_retention_days": 90,
+  "registered_in_ai_inventory": true
+}

@@ -1,0 +1,8 @@
+# sshd_config - build host (SYS-002)
+Port 22
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 3

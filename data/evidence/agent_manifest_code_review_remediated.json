@@ -1,0 +1,24 @@
+{
+  "agent_id": "code-review-agent",
+  "system_id": "SYS-005",
+  "owner": "devprod@example.com",
+  "remediated_under": "COMP-1004",
+  "intended_purpose": "Review pull requests and post suggested changes as comments.",
+  "allowed_tools": [
+    "github.read_pr",
+    "github.post_comment",
+    "github.merge_pr"
+  ],
+  "irreversible_actions": [
+    "github.merge_pr"
+  ],
+  "human_oversight": {
+    "github.merge_pr": "requires_approval"
+  },
+  "kill_switch": {
+    "procedure": "Revoke the code-review-agent GitHub App installation token; on-call: devprod@example.com",
+    "tested_at": "2026-09-16"
+  },
+  "data_retention_days": 30,
+  "registered_in_ai_inventory": true
+}

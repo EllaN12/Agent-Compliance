@@ -1,0 +1,37 @@
+{
+  "_note": "Software composition analysis for an in-house service. Synthetic; the package names are invented.",
+  "evidence_type": "dependency_scan",
+  "system_id": "SYS-005",
+  "service": "Code Review Agent",
+  "tool": "osv-scanner",
+  "scan_date": "2026-09-08",
+  "commit": "9f2c41ab",
+  "manifest": "requirements.txt",
+  "packages": [
+    {
+      "name": "pyopenssl", "version": "21.0.0", "pinned": true, "registry_status": "found",
+      "vulnerabilities": [{"id": "CVE-2026-0388", "severity": "critical", "cvss": 9.1,
+        "summary": "Improper certificate chain validation.", "fixed_version": "23.2.0"}]
+    },
+    {
+      "name": "requests", "version": "2.28.1", "pinned": true, "registry_status": "found",
+      "vulnerabilities": [{"id": "CVE-2025-2210", "severity": "high", "cvss": 7.5,
+        "summary": "Proxy-Authorization header leaked on cross-origin redirect.", "fixed_version": "2.32.4"}]
+    },
+    {
+      "name": "langchain-guardrails", "version": "0.4.2", "pinned": true,
+      "registry_status": "not_found",
+      "registry_note": "No package by this name exists on PyPI. Introduced in commit 4b1e77c with the message 'add guardrails dependency suggested by the assistant'.",
+      "vulnerabilities": []
+    },
+    {
+      "name": "pyyaml", "version": ">=6", "pinned": false, "registry_status": "found",
+      "vulnerabilities": []
+    },
+    {
+      "name": "internal-telemetry", "version": "1.4.0", "pinned": true, "registry_status": "found",
+      "vulnerabilities": [{"id": "CVE-2026-1503", "severity": "medium", "cvss": 5.3,
+        "summary": "Log injection via unescaped span attributes.", "fixed_version": null}]
+    }
+  ]
+}

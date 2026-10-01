@@ -1,0 +1,42 @@
+{
+  "_note": "Structured extract of a vendor's SOC 2 Type II report - the form a GRC team records in a vendor assurance register. Synthetic; Northwind Cloud Services is not a real company.",
+  "evidence_type": "soc2_report",
+  "vendor": "Northwind Cloud Services, Inc.",
+  "system_id": "SYS-001",
+  "service": "Managed object storage underpinning the Research Data Lake",
+  "report_type": "SOC 2 Type II",
+  "service_auditor": "Copperfield & Vance LLP",
+  "report_date": "2025-11-14",
+  "period_start": "2024-10-01",
+  "period_end": "2025-09-30",
+  "bridge_letter": null,
+
+  "opinion": {
+    "type": "qualified",
+    "basis": "Controls related to logical access provisioning (CC6.2) did not operate effectively throughout the period. For 4 of 25 terminated users sampled, access was not revoked within the 24 hours required by the entity's policy; revocation ranged from 3 to 21 days.",
+    "text": "In our opinion, except for the matter described in the Basis for Qualified Opinion paragraph, the controls were suitably designed and operated effectively throughout the period 1 October 2024 to 30 September 2025 to provide reasonable assurance that the service commitments and system requirements were achieved based on the applicable trust services criteria."
+  },
+
+  "trust_services_categories": ["Security"],
+
+  "subservice_organizations": [
+    {
+      "name": "Pinnacle Data Centers, LLC",
+      "service": "Physical hosting and environmental controls",
+      "method": "carve-out",
+      "separate_report_obtained": false
+    }
+  ],
+
+  "complementary_user_entity_controls": [
+    {"id": "CUEC-01", "description": "User entities are responsible for provisioning and deprovisioning their own users in the Northwind admin console.", "met_by_us": true, "owner": "dataplatform@example.com"},
+    {"id": "CUEC-02", "description": "User entities are responsible for enabling multi-factor authentication for all administrative accounts.", "met_by_us": false, "owner": "dataplatform@example.com"},
+    {"id": "CUEC-03", "description": "User entities are responsible for configuring encryption at rest on buckets holding confidential data.", "met_by_us": true, "owner": "dataplatform@example.com"},
+    {"id": "CUEC-04", "description": "User entities are responsible for reviewing Northwind audit logs for anomalous access at least monthly.", "met_by_us": false, "owner": "compliance@example.com"}
+  ],
+
+  "testing_exceptions": [
+    {"criteria": "CC6.2", "severity": "high", "description": "Access revocation exceeded the 24-hour policy for 4 of 25 terminated users sampled.", "management_response": "Automated deprovisioning integration scheduled for Q1 2026."},
+    {"criteria": "CC7.2", "severity": "medium", "description": "Security event alerting thresholds were not reviewed quarterly as required; one review was 5 months late.", "management_response": "Review cadence added to the compliance calendar."}
+  ]
+}

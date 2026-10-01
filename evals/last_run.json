@@ -1,0 +1,108 @@
+{
+  "routing": {
+    "rows": [
+      {
+        "case_id": "controls_for_merge_agent_001",
+        "routed": "Controls_Framework_Expert",
+        "ok": true,
+        "reason": "The request asks which controls across frameworks apply to an autonomous PR-merging agent, which is the Controls_Framework_Expert's domain."
+      },
+      {
+        "case_id": "overdue_chart_002",
+        "routed": "Compliance_Posture_Analyst",
+        "ok": true,
+        "reason": "This requires querying the findings database for overdue findings grouped by owner team to produce a chart."
+      },
+      {
+        "case_id": "validate_manifest_iam_003",
+        "routed": "Control_Validator",
+        "ok": true,
+        "reason": "The request requires validating evidence files (agent manifest and IAM policy) against deterministic checks."
+      },
+      {
+        "case_id": "sla_by_system_004",
+        "routed": "Compliance_Posture_Analyst",
+        "ok": false,
+        "reason": "SLA status for a specific system is a findings database query, best handled by the Compliance Posture Analyst."
+      },
+      {
+        "case_id": "vendor_soc2_reliance_007",
+        "routed": "Controls_Framework_Expert",
+        "ok": false,
+        "reason": "Question concerns how SOC 2/SSAE 18 third-party assurance reliance works, which is the Controls Framework Expert's domain."
+      },
+      {
+        "case_id": "sdlc_release_review_008",
+        "routed": "Compliance_Posture_Analyst",
+        "ok": false,
+        "reason": "Need to query the findings database for release/authorization records and change details of the Code Review Agent's last production release."
+      },
+      {
+        "case_id": "negative_tickets_first_005",
+        "routed": "Compliance_Posture_Analyst",
+        "ok": true,
+        "reason": "No prior findings are present in the conversation, so we need to gather the relevant facts before drafting remediation tickets."
+      },
+      {
+        "case_id": "negative_no_validator_006",
+        "routed": "Controls_Framework_Expert",
+        "ok": true,
+        "reason": "The question asks about the requirements of a specific NIST 800-53 control, which is this worker's expertise."
+      }
+    ],
+    "trigger": {
+      "n": 7,
+      "correct": 4,
+      "accuracy": 0.571,
+      "meets_90pct_bar": false
+    },
+    "negatives_ok": true
+  },
+  "trajectory": {
+    "rows": [
+      {
+        "case_id": "controls_for_merge_agent_001",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      },
+      {
+        "case_id": "overdue_chart_002",
+        "k": 2,
+        "pass_hat_k": true,
+        "pass_rate": 1.0
+      },
+      {
+        "case_id": "validate_manifest_iam_003",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      },
+      {
+        "case_id": "sla_by_system_004",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      },
+      {
+        "case_id": "vendor_soc2_reliance_007",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      },
+      {
+        "case_id": "sdlc_release_review_008",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      },
+      {
+        "case_id": "negative_no_validator_006",
+        "k": 2,
+        "pass_hat_k": false,
+        "pass_rate": 0.0
+      }
+    ],
+    "all_pass_hat_k": false
+  }
+}

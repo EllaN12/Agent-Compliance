@@ -1,0 +1,30 @@
+{
+  "principal": "svc-ci-runner@example.com",
+  "system_id": "SYS-002",
+  "remediated_under": "COMP-1005",
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadArtifacts",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:ListBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::ml-artifacts",
+        "arn:aws:s3:::ml-artifacts/*"
+      ]
+    },
+    {
+      "Sid": "WriteBuildLogs",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::ml-build-logs/*"
+      ]
+    }
+  ]
+}
