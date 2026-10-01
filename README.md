@@ -94,7 +94,10 @@ turn's latency / model calls / tokens from the audit trail. Runtime knobs (env):
 (default `claude-sonnet-5`), `CLAUDE_EFFORT` (workers; default `medium`), `CLAUDE_CACHE`
 (prompt caching, default on), `CLAUDE_PLATFORM` (`api` default | `aws`), `CORPUS_EXCLUDE`
 (publications to drop from the index, comma-separated — the deployed image sets
-`SSAE No. 18`; see `DATA.md`). Container deployment to
+`SSAE No. 18`; see `DATA.md`), `APP_PUBLIC` (`1` serves the endpoint with no passcode — an
+explicit decision, so a passcode that failed to resolve still fails closed), `AGENT_AUDIT_PATH`
+and `AGENT_AUDIT_SHARD` (where the audit trail is written, and whether each process gets its
+own file — see **The audit trail is the ledger** below). Container deployment to
 Amazon ECS Express Mode or Google Cloud Run, and what each costs: `DEPLOY.md`. App Runner was
 the original target and closed to new customers on 30 April 2026.
 
@@ -114,8 +117,9 @@ prompt. A turn can pass through three workers, and three prose styles stapled to
 as three opinions rather than one assessment. It also sits in the cached prompt prefix, so
 repeating it on every call costs nothing.
 
-The supervisor's routing is a table of its own: who it asked to answer and the reason it
-gave at the time. In a supervisor system that is part of the answer - a verdict reads
+Under every answer sit two tables. The first is the **supervisor's routing** — who it asked
+to answer and the reason it gave at the time, lifted out of the status widget that collapses
+when a turn ends. In a supervisor system that is part of the answer - a verdict reads
 differently when you can see why the question was sent where it was.
 Both stay on screen. A turn is recorded as data - the question, each worker's reply, the
 supervisor's routing, the evidence log - and repainted from that record on every rerun until
@@ -140,6 +144,33 @@ The same rows are exported by the workpaper button, which is why the definition 
 function: a log on screen that disagreed with the log in the export would not be worth
 reading. Where the reply and the log disagree, the log governs.
 
+## The audit trail is the ledger
+
+`agents/budget.py` computes spend by reading the audit trail back, so where that trail lives
+decides whether a spend cap means anything.
+
+On a container filesystem it is per-instance and lost on restart. On Cloud Run at
+`--min-instances 0` that turned `SPEND_CAP_USD_MONTH=25` into *"$25 since this container
+happened to start"* — scale to zero overnight and the next morning began at zero. It was
+telemetry wearing a cap's clothes.
+
+Pointing `AGENT_AUDIT_PATH` at mounted shared storage fixes the lifetime, but object stores
+have no append semantics, so two instances writing one object corrupt each other. So
+`AGENT_AUDIT_SHARD=auto` gives each process its own file and every read globs and merges
+them, in **timestamp** order rather than file order — `tool_trajectory` feeds the trajectory
+evals and the UI slices a turn with `ts >= started`, and interleaved shards in arbitrary order
+would quietly corrupt both. A torn final line is skipped rather than raised on, because
+another instance may be mid-flush and a partial read that returned zero spend would disable
+the cap exactly when it is being leaned on.
+
+Unset, it stays one file, which is what a laptop wants.
+
+**None of this makes the app-level caps authoritative.** They are code running inside the
+thing being limited, and a visitor gets a fresh session and a fresh turn counter by reloading
+the page. The only hard ceiling is the spend limit on the Claude Console workspace, because
+the API enforces it. When it is reached the app shows one sentence saying the demo is out of
+budget; before that was handled, it showed the visitor a stack trace.
+
 ## Harness (Google 5-Day Agentic Engineering alignment)
 
 | Layer | Where | What it gives you |
@@ -163,14 +194,18 @@ Full scorecard: `AGENTIC_ENGINEERING_REVIEW.md`.
 ```
 .
 ├── app.py                           Streamlit UI (streams routing, tool calls, tokens)
-├── ui_stream.py                     live turn renderer
+├── ui_stream.py                     live turn renderer + routing and evidence tables
+├── workpaper.py                     engagement export; defines what counts as evidence
+├── gate.py                          passcode gate; APP_PUBLIC=1 opens it deliberately
 ├── team.py                          supervisor graph + checkpointer
 ├── 01_agentic_compliance_team.py    scripted walkthrough
 ├── policies.yaml                    tiers, tool allowlists, approval gates
 ├── agents/
 │   ├── _claude_aws.py               model client (first-party API or AWS) + env knobs
 │   ├── config.py                    paths and the LLM factory
-│   ├── harness.py                   policy gating, guarded tool node, audit trail
+│   ├── harness.py                   policy gating, guarded tool node, sharded audit trail
+│   ├── house_style.py               one answer shape for every worker
+│   ├── budget.py                    spend guard, computed from the audit trail
 │   ├── corpus.py                    source documents → one chunk per control
 │   ├── supervisor.py
 │   ├── controls_framework_expert.py RAG over the framework corpus

@@ -1,0 +1,22 @@
+# What `gcloud builds submit` uploads as the Docker build context.
+#
+# This file exists because of a trap: without it, gcloud falls back to .gitignore, and
+# .gitignore deliberately excludes data/frameworks/*.pdf - the source standards are not
+# redistributed (DATA.md). The build needs those PDFs to embed the corpus, so a build run
+# against .gitignore uploads 1.2 MiB instead of 13 MiB and produces an image with an EMPTY
+# vector store. It does not fail; the RAG worker just has nothing to retrieve.
+#
+# So this mirrors .dockerignore, not .gitignore: the thing being uploaded is the Docker
+# build context, and .dockerignore is what defines that.
+
+.env
+.venv/
+__pycache__/
+data/checkpoints.db
+data/audit/
+data/frameworks_chroma.db/
+data/frameworks_chroma_v2.db/
+evals/audit_evals.jsonl
+evals/last_run.json
+tests/
+.git/

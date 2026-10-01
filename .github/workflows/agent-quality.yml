@@ -1,0 +1,81 @@
+# Deterministic quality gate (Day 5: advisory in the IDE, enforcement in CI).
+# Tests run on every push and need no API key. Evals call a model, so they run on demand.
+name: agent-quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_evals:
+        description: "Run LLM evals (needs AWS OIDC secrets)"
+        default: "false"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - run: pip install -r requirements.txt ruff pytest
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Build synthetic data
+        run: |
+          python data/build_findings_db.py
+          python data/build_remediated_evidence.py
+
+      # The framework PDFs are not in the repo (see DATA.md), so corpus tests that need a
+      # source document are skipped here; everything else runs.
+      - name: Tests (pytest)
+        run: pytest
+
+      - name: Tests (script-style — see OI-08)
+        run: |
+          python tests/test_harness.py
+          python tests/test_validator_tools.py
+
+      - name: Secret scan
+        run: |
+          ! grep -rEn "AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9-]{10,}|ghp_[A-Za-z0-9]{20,}" \
+              agents evals specs *.md 2>/dev/null
+
+      - name: No source standards committed
+        run: |
+          ! git ls-files 'data/frameworks/*.pdf' | grep . || \
+            { echo "Source standards must not be committed - see DATA.md"; exit 1; }
+
+  evals:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_evals == 'true'
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - run: python data/build_findings_db.py && python data/build_remediated_evidence.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Routing + trajectory evals, pass^2
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          ANTHROPIC_AWS_WORKSPACE_ID: ${{ secrets.ANTHROPIC_AWS_WORKSPACE_ID }}
+        run: python evals/run_evals.py --routing --trajectory --k 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: evals/last_run.json

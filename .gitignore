@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and config
+.env
+credentials.yml
+
+# Source standards - see DATA.md and data/fetch_frameworks.py (not redistributed)
+data/frameworks/*.pdf
+
+# Generated at build time
+data/checkpoints.db
+data/frameworks_chroma.db/
+data/frameworks_chroma_v2.db/
+
+# Runtime artifacts
+data/audit/
+data/tickets/
+evals/audit_evals.jsonl
+evals/last_run.json
+
+# OS
+.DS_Store
+
+# A .docx holding the Claude API key was committed here once, because the move to this
+# repository dropped .gitignore and Finder does not copy dotfiles. Untracking it does not
+# remove it from history - see SECURITY.md - but it stops the next commit carrying it again.
+*api key*.docx
+*api_key*.docx
+~$*
