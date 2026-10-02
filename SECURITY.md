@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Open a [private security advisory](https://github.com/EllaN12/agentic-compliance-team/security/advisories/new)
+Open a [private security advisory](https://github.com/EllaN12/Agent-Compliance/security/advisories/new)
 rather than a public issue. Expect an acknowledgement within 7 days.
 
 ## Scope and threat model
