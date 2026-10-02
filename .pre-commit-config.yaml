@@ -27,3 +27,12 @@ repos:
         # Planted fixtures are deliberately credential-shaped, and the hygiene test
         # asserts on a fake AKIA string. Both are intentional.
         exclude: "^(data/evidence/|tests/)"
+
+  - repo: local
+    hooks:
+      - id: scan-secrets
+        name: scan for credentials (unzips office documents)
+        entry: python scripts/scan_secrets.py
+        language: system
+        pass_filenames: false
+        always_run: true

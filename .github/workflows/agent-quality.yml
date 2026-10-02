@@ -43,9 +43,14 @@ jobs:
           python tests/test_validator_tools.py
 
       - name: Secret scan
-        run: |
-          ! grep -rEn "AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9-]{10,}|ghp_[A-Za-z0-9]{20,}" \
-              agents evals specs *.md 2>/dev/null
+        # Whole tree, not a list of directories someone has to remember to extend, and it
+        # unzips office documents - a live key once reached this repo inside a .docx, which
+        # the old grep could not see past because a .docx is a zip.
+        run: python scripts/scan_secrets.py
+
+      - name: Secret scan (history)
+        # A credential removed from the tip is still distributed if it is in a commit.
+        run: python scripts/scan_secrets.py --history
 
       - name: No source standards committed
         run: |
