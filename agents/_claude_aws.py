@@ -86,10 +86,21 @@ def make_llm(credentials_path: Path, effort: str | None = None, model: str = MOD
         model_kwargs={"cache_control": {"type": "ephemeral"}} if PROMPT_CACHE else {},
     )
     if PLATFORM == "api":
-        if not os.environ.get("ANTHROPIC_API_KEY"):
+        key = os.environ.get("ANTHROPIC_API_KEY", "")
+        if not key:
             raise RuntimeError(
                 "CLAUDE_PLATFORM=api needs ANTHROPIC_API_KEY in the environment. Use a key "
                 "scoped to a dedicated Console workspace with a spend limit set on it."
+            )
+        # Shape check, not a validity check. A placeholder left in .env - a key's NAME from
+        # the Console rather than its value, or an unedited template line - passes a
+        # non-empty test and then fails as a 401 on the first question, which reads as a
+        # broken app rather than a mis-set variable. Fail here, where the message can say so.
+        if not key.startswith("sk-ant-"):
+            raise RuntimeError(
+                f"ANTHROPIC_API_KEY does not look like an Anthropic key: {len(key)} characters "
+                f"beginning {key[:4]!r}. A key starts 'sk-ant-'. This is usually a placeholder "
+                "left in .env, or the key's name copied from the Console instead of its value."
             )
         return ChatAnthropic(**params)
     if PLATFORM != "aws":
