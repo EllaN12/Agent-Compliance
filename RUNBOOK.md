@@ -720,6 +720,23 @@ either invalidates the prompt cache; the next few turns are slower and dearer.
 
 ### 3.7 Rotate the Claude API key
 
+```bash
+./scripts/rotate_key.sh
+```
+
+The script reads the new key from a hidden prompt and pipes it straight to Secret Manager, so
+it is never a command argument — arguments show up in `ps` and in shell history. It validates
+the key against the API *before* cutting anything over, adds the new version, updates `.env`
+so local runs do not silently diverge from the deployed service, restarts the service because
+secrets resolve at container start, and only then disables the old version. If the health
+check fails it stops with the old version still enabled, so there is a way back.
+
+Two steps it deliberately leaves to you, because both are Console actions: deleting the old
+key, and confirming the new one belongs to a workspace that still has a spend limit. A new key
+in a different workspace would have no cap at all.
+
+The manual equivalent, if you would rather do it by hand:
+
 Needed when a key is approaching expiry, or immediately if one leaks. Expiration is fixed
 at creation and **cannot be extended**, and an expired key cannot be reactivated — requests
 return `401 authentication_error`. Anthropic emails the key's creator 7 days ahead for keys
