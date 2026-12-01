@@ -1,0 +1,73 @@
+# Build, then prove the image works, then push. Nothing reaches the registry untested.
+#
+# Two details that are easy to get wrong here:
+#
+#  - The tests are in the build context but NOT in the image (.dockerignore keeps test code
+#    out of what ships). They are mounted at /app/tests - next to the application package,
+#    because the image's WORKDIR is /app and the tests import `agents` by name. Mounting them
+#    anywhere else gives ModuleNotFoundError rather than a real result.
+#  - requirements.txt is runtime-only, so the image has no pytest - correctly, since pytest
+#    in a production image is weight nobody asked for. It is installed into the throwaway
+#    test container, which leaves the image being tested unchanged.
+#
+# pyproject.toml's addopts skips the two script-style suites that call sys.exit at import
+# (OI-08); they are run as scripts in the same step so they are not quietly lost.
+#
+# CORPUS_EXCLUDE is cleared for the unit tests. The image sets it to "SSAE No. 18" because
+# that is what the public deployment serves, but tests like "all five publications are
+# present" are statements about the corpus loader, not about one deployment's configuration.
+# Running them against the deployed value made six of them fail for being right. The
+# exclusion has its own suite (test_corpus_exclusion.py) which sets the variable itself.
+#
+# What the IMAGE ships is a separate question from whether the code is correct, so the
+# verify step asks it separately - and asks it of the artifact, not the source. The ordering
+# trap in the Dockerfile (ENV after the build step) produces an image that passes every unit
+# test and still carries the text we decided not to serve.
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "$_IMAGE", "."]
+
+  - id: test
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm \
+          -v /workspace/tests:/app/tests \
+          -w /app \
+          -e ANTHROPIC_API_KEY=sk-ant-placeholder-used-only-to-construct-a-client \
+          -e CORPUS_EXCLUDE= \
+          $_IMAGE sh -c "
+            pip install --quiet --no-cache-dir pytest &&
+            python -m pytest tests &&
+            python tests/test_harness.py &&
+            python tests/test_validator_tools.py
+          "
+
+  - id: verify-image
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker run --rm $_IMAGE python -c "
+        from collections import Counter
+        from agents.corpus import excluded_frameworks
+        from agents.controls_framework_expert import get_vectorstore
+        held = Counter(m.get('framework') for m in get_vectorstore().get(include=['metadatas'])['metadatas'])
+        print('excluded :', sorted(excluded_frameworks()))
+        print('indexed  :', dict(held))
+        assert 'SSAE No. 18' not in held, 'SSAE 18 is in the shipped index; it must not be served publicly'
+        assert held.get('NIST SP 800-53 Rev. 5', 0) > 1000, 'the index looks empty - check .gcloudignore'
+        print('image contents OK')
+        "
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "$_IMAGE"]
+
+substitutions:
+  _IMAGE: us-central1-docker.pkg.dev/agentic-compliance-demo/apps/agentic-compliance-team:latest
+timeout: 3600s

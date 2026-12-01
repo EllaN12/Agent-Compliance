@@ -18,5 +18,8 @@ data/frameworks_chroma.db/
 data/frameworks_chroma_v2.db/
 evals/audit_evals.jsonl
 evals/last_run.json
-tests/
 .git/
+
+# tests/ is NOT excluded here, unlike .dockerignore. Cloud Build runs the suite
+# against the image it just built (cloudbuild.yaml) before pushing it, so the tests
+# must be in the upload. .dockerignore still keeps them out of the image itself.

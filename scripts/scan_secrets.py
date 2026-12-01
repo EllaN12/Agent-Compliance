@@ -43,6 +43,9 @@ PATTERNS: dict[str, re.Pattern[bytes]] = {
 ALLOWED = {
     b"AKIAABCDEFGHIJKLMNOP",      # tests/test_harness.py: sanitize_args must catch this shape
     b"AKIAIOSFODNN7EXAMPLE",      # AWS's own published example key
+    # cloudbuild.yaml: lets the test step construct a client, which rejects a value that does
+    # not start "sk-ant-". It is never sent to the API; the suite makes no model calls.
+    b"sk-ant-placeholder-used-only-to-construct-a-client",
 }
 
 OFFICE = (".docx", ".xlsx", ".pptx", ".dotx", ".potx", ".odt", ".ods", ".zip")
