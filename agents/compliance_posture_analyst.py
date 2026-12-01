@@ -10,7 +10,7 @@
 
 import re
 from datetime import date
-from typing import Literal, Optional, TypedDict
+from typing import Literal, TypedDict
 
 import pandas as pd
 import plotly.express as px
@@ -70,8 +70,8 @@ class SQLQuery(BaseModel):
 class ChartSpec(BaseModel):
     chart_type: Literal["bar", "line", "pie", "scatter"]
     x: str = Field(description="Column for the x axis (or names for pie).")
-    y: Optional[str] = Field(default=None, description="Column for the y axis (or values for pie).")
-    color: Optional[str] = Field(default=None, description="Column to color by, if useful.")
+    y: str | None = Field(default=None, description="Column for the y axis (or values for pie).")
+    color: str | None = Field(default=None, description="Column to color by, if useful.")
     title: str
 
 

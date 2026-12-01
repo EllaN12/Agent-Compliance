@@ -17,7 +17,6 @@ from langchain_core.tools import tool
 
 from .config import EVIDENCE_DIR, FINDINGS_DB_PATH
 from .harness import create_tool_worker
-from .house_style import HOUSE_FORMAT
 
 TODAY = date(2026, 9, 14)
 SLA_DAYS = {"critical": 15, "high": 30, "medium": 90, "low": 180}
@@ -604,7 +603,7 @@ def check_policy_coverage(evidence_file: str = "") -> dict:
     for name in _policy_files():
         try:
             pol = json.loads(_resolve_evidence(name).read_text())
-        except Exception:
+        except Exception:  # noqa: S112 - an unreadable policy file is skipped, as before
             continue
         claims = [c for c in pol.get("controls_addressed", []) if c in catalogue]
         per_policy[pol.get("policy_id", name)] = claims
@@ -620,7 +619,7 @@ def check_policy_coverage(evidence_file: str = "") -> dict:
                "policies_reviewed": per_policy}
     status = "PASS" if not uncovered else "FAIL"
     detail = (f"{len(covered)} of {len(catalogue)} catalogue controls are addressed by a policy. "
-              + (f"No policy addresses: " + "; ".join(
+              + ("No policy addresses: " + "; ".join(
                     f"{fw} {cs}" for fw, cs in sorted(by_framework.items())) if uncovered
                  else "Every catalogue control is addressed."))
     return _result(controls, status, "policy set vs control catalogue", detail) | {"metrics": metrics}

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .harness import AuditLog
 
@@ -73,7 +73,7 @@ class BudgetStatus:
 
 def check_budget(audit: AuditLog, model: str | None = None, turns_this_session: int = 0) -> BudgetStatus:
     """Decide whether another turn may run. Caps of 0 mean 'not enforced here'."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     day = spend_since(audit, now.replace(hour=0, minute=0, second=0, microsecond=0), model)
     month = spend_since(audit, now.replace(day=1, hour=0, minute=0, second=0, microsecond=0), model)
 

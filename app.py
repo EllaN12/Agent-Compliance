@@ -13,17 +13,16 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 import plotly.io as pio
 import streamlit as st
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 
-from agents.config import DEFAULT_EFFORT, MODEL
-from agents.controls_framework_expert import get_vectorstore
 from agents.budget import check_budget
+from agents.config import DEFAULT_EFFORT, EVIDENCE_DIR, MODEL
+from agents.controls_framework_expert import get_vectorstore
 from agents.harness import AuditLog
-from team import create_team, get_sqlite_checkpointer
-from agents.config import EVIDENCE_DIR
 from gate import require_passcode
-from workpaper import build_workpaper, trail_export, workpaper_filename
+from team import create_team, get_sqlite_checkpointer
 from ui_stream import LAST_TURN, render_turn, stream_turn
+from workpaper import build_workpaper, trail_export, workpaper_filename
 
 TITLE = "Agentic Compliance Team"
 PREFIX = "compliance-workpaper"
