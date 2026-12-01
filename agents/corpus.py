@@ -108,7 +108,8 @@ def _pdf_to_text(path: Path) -> str:
             "pdftotext is required to load the framework PDFs. Install poppler-utils "
             "(apt-get install -y poppler-utils; brew install poppler)."
         )
-    out = subprocess.run(["pdftotext", "-layout", str(path), "-"],
+    # Fixed executable, argument list (no shell); pdftotext is located on PATH above.
+    out = subprocess.run(["pdftotext", "-layout", str(path), "-"],  # noqa: S603, S607
                          capture_output=True, check=True)
     return out.stdout.decode("utf-8", errors="replace")
 

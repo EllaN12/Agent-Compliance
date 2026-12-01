@@ -15,7 +15,7 @@
 # workpaper export is where the whole engagement is read back.
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
@@ -69,7 +69,7 @@ def routing_rows(spans: list[dict]) -> list[dict]:
 
 def stream_turn(app, prompt: str, config: dict, audit) -> dict:
     """Render one user turn live, record it, and return the final graph state values."""
-    started = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    started = datetime.now(UTC).isoformat(timespec="milliseconds")
     t0 = time.perf_counter()
     status = st.status("Supervisor is routing...", expanded=True)
     slots = {"caption": None, "box": None}          # the bubble currently being written, created lazily

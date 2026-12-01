@@ -76,7 +76,8 @@ def scan(data: bytes, path: str) -> list[tuple[str, str]]:
 
 
 def git(*args: str) -> bytes:
-    return subprocess.run(["git", *args], capture_output=True).stdout
+    # Fixed executable, argument list (no shell); git is resolved from PATH by design.
+    return subprocess.run(["git", *args], capture_output=True).stdout  # noqa: S603, S607
 
 
 def scan_worktree(root: Path) -> list[tuple[str, str, str]]:

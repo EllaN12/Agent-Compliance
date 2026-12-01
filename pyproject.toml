@@ -20,9 +20,16 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*"  = ["S", "E402"]
 "evals/*"  = ["E402"]
+# load_dotenv must run before the agents imports, which read CLAUDE_* settings at import time.
+"app.py"   = ["E402"]
+# Seeded pseudo-random generation of synthetic fixtures; nothing here is cryptographic.
+"data/*"   = ["S311"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Plain `pytest` (as CI runs it) does not put the repository root on sys.path, so the
+# tests could not import `agents`, `workpaper` and the other top-level modules.
+pythonpath = ["."]
 # test_harness.py and test_validator_tools.py are script-style (they call sys.exit at
 # import), which aborts collection. They are run directly instead - see CONTRIBUTING.md.
 # Converting them to pytest is open item OI-08.

@@ -22,7 +22,7 @@ import re
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, TypedDict
 
@@ -121,7 +121,7 @@ class AuditLog:
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def write(self, record: dict) -> None:
-        record = {"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "env": AGENT_ENV, **record}
+        record = {"ts": datetime.now(UTC).isoformat(timespec="milliseconds"), "env": AGENT_ENV, **record}
         with open(self.path, "a") as f:
             f.write(json.dumps(record, default=str) + "\n")
 
