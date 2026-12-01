@@ -7,14 +7,17 @@ pin the three things that have to move together, because two of them fail silent
 
 import importlib
 import os
-import re
 import pathlib
+import re
 
 import pytest
 
 import agents.config
-import agents.corpus
 import agents.controls_framework_expert as expert
+import agents.corpus
+
+PDFS_PRESENT = all((agents.config.FRAMEWORKS_DIR / s.filename).exists()
+                   for s in agents.corpus.SOURCES)
 
 
 def reload_with(exclude: str | None):
@@ -39,6 +42,8 @@ def test_nothing_excluded_by_default():
     assert "SSAE No. 18" in agents.corpus.corpus_frameworks()
 
 
+@pytest.mark.skipif(not PDFS_PRESENT,
+                    reason="source PDFs absent; run data/fetch_frameworks.py (see DATA.md)")
 def test_an_excluded_publication_contributes_no_chunks():
     reload_with("SSAE No. 18")
     assert "SSAE No. 18" not in agents.corpus.corpus_frameworks()

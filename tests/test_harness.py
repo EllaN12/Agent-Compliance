@@ -2,7 +2,6 @@
 # Run from the project directory:  python tests/test_harness.py
 
 import json
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -14,13 +13,17 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage  # noqa
 from langchain_core.outputs import ChatGeneration, ChatResult  # noqa: E402
 from langchain_core.tools import tool  # noqa: E402
 
+from agents.control_validator import VALIDATOR_TOOLS  # noqa: E402
 from agents.harness import AuditLog, Policy, PolicyViolation, create_tool_worker, sanitize_args  # noqa: E402
 from evals.trajectory import (  # noqa: E402
-    ExpectedCall, build_judge_prompts, match_trajectory, parse_judge, pass_at_k,
-    rubric_keyword_score, trigger_score,
+    ExpectedCall,
+    build_judge_prompts,
+    match_trajectory,
+    parse_judge,
+    pass_at_k,
+    rubric_keyword_score,
+    trigger_score,
 )
-
-from agents.control_validator import VALIDATOR_TOOLS  # noqa: E402
 
 REAL_WORKERS = {"Control_Validator": VALIDATOR_TOOLS}
 FIRST_WORKER = "Control_Validator"
@@ -77,7 +80,8 @@ for worker, tools in REAL_WORKERS.items():
     except PolicyViolation as exc:
         check(f"policy declares every tool bound by {worker}", False, str(exc))
 try:
-    policy.check_tools_declared(FIRST_WORKER, [forbidden_tool]); check("undeclared tool rejected", False)
+    policy.check_tools_declared(FIRST_WORKER, [forbidden_tool])
+    check("undeclared tool rejected", False)
 except PolicyViolation:
     check("undeclared tool rejected at construction", True)
 

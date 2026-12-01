@@ -6,7 +6,6 @@ question, which reads as a broken deployment rather than a mis-set variable.
 """
 
 import importlib
-import os
 
 import pytest
 

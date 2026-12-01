@@ -11,7 +11,10 @@ protection and skipping the SAST gate, shipping a critical command injection and
 dependency that does not exist.
 """
 from agents.control_validator import (
-    check_agent_manifest, check_change_management, check_dependency_scan, check_sast_scan,
+    check_agent_manifest,
+    check_change_management,
+    check_dependency_scan,
+    check_sast_scan,
 )
 
 SAST = "sast_scan_code_review_agent.json"
@@ -49,11 +52,13 @@ def test_evidence_dated_after_the_audit_date_is_refused():
     """Forward-dated evidence is not usable, however clean it looks."""
     import json
     from pathlib import Path
+
     from agents.config import EVIDENCE_DIR
     p = Path(EVIDENCE_DIR) / SAST_FIXED
     original = p.read_text()
     try:
-        d = json.loads(original); d["scan_date"] = "2027-01-01"
+        d = json.loads(original)
+        d["scan_date"] = "2027-01-01"
         p.write_text(json.dumps(d))
         r = check_sast_scan.invoke({"evidence_file": SAST_FIXED})
         assert r["status"] == "WARN"

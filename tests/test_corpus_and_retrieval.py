@@ -3,14 +3,33 @@
 The embedding model itself is not exercised here (it needs a network download). What is
 tested is everything that decides WHAT gets embedded and WHICH chunks come back.
 """
+import pytest
 from langchain_core.documents import Document
 
-from agents.corpus import (EMBED_WINDOW_CHARS, MARKDOWN_SOURCES, SOURCES,
-                           load_corpus, truncation_report)
-from agents.controls_framework_expert import (K_FRAMEWORK, K_STANDARD, MAX_PER_FRAMEWORK,
-                                              RETRIEVAL_GROUPS, pick, retrieve)
+from agents.config import FRAMEWORKS_DIR
+from agents.controls_framework_expert import (
+    K_FRAMEWORK,
+    K_STANDARD,
+    MAX_PER_FRAMEWORK,
+    RETRIEVAL_GROUPS,
+    pick,
+    retrieve,
+)
+from agents.corpus import (
+    EMBED_WINDOW_CHARS,
+    SOURCES,
+    load_corpus,
+    truncation_report,
+)
 
 CORPUS = load_corpus()
+
+# The source PDFs are not committed (DATA.md), so CI does not have them. Tests that assert on
+# PDF-derived chunks run wherever the PDFs are present - locally after fetch_frameworks.py,
+# and in Cloud Build against the built image - and are skipped where they are not.
+PDFS_PRESENT = all((FRAMEWORKS_DIR / s.filename).exists() for s in SOURCES)
+requires_pdfs = pytest.mark.skipif(
+    not PDFS_PRESENT, reason="source PDFs absent; run data/fetch_frameworks.py (see DATA.md)")
 
 
 # ------------------------------------------------------------------ what gets embedded
@@ -22,6 +41,7 @@ def test_every_chunk_fits_the_embedder_window():
     assert not over, f"{len(over)} chunks would be silently truncated"
 
 
+@requires_pdfs
 def test_all_five_publications_are_present():
     frameworks = {d.metadata["framework"] for d in CORPUS}
     for expected in ("NIST SP 800-53 Rev. 5", "NIST AI RMF Playbook", "NIST CSF 2.0",
@@ -36,6 +56,7 @@ def test_soc2_criteria_text_is_not_in_the_corpus():
     assert not [d for d in CORPUS if "SOC 2" in d.metadata["framework"]]
 
 
+@requires_pdfs
 def test_the_two_corpora_are_tagged():
     """Frameworks are what the bank is assessed against; standards are how third-party
     assurance works. A vendor's SOC 2 report is neither - it is evidence."""
@@ -45,6 +66,7 @@ def test_the_two_corpora_are_tagged():
     assert standards == {"SSAE No. 18"}
 
 
+@requires_pdfs
 def test_chunks_carry_a_citable_control_id():
     catalog = [d for d in CORPUS if d.metadata["framework"] == "NIST SP 800-53 Rev. 5"]
     assert all(d.metadata["control"] for d in catalog)
@@ -53,6 +75,7 @@ def test_chunks_carry_a_citable_control_id():
         assert known in controls, f"{known} not indexed"
 
 
+@requires_pdfs
 def test_ssae18_at_c_sections_are_indexed():
     """This PDF carries AT-C 105, 205 and 305 in full. 105 + 205 are the two a SOC 2
     examination is performed under, which is what the third-party work needs. AT-C 320
@@ -63,6 +86,7 @@ def test_ssae18_at_c_sections_are_indexed():
     assert "AT-C Section 205" in ids
 
 
+@requires_pdfs
 def test_ai_rmf_and_csf_subcategories_are_indexed():
     rmf = {d.metadata["control"] for d in CORPUS
            if d.metadata["framework"] == "NIST AI RMF Playbook"}
