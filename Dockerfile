@@ -1,11 +1,8 @@
 # Streamlit app image. Host-neutral: port 8501, health check /_stcore/health, no assumptions
-# about who runs it. Deployed to Amazon ECS Express Mode or Google Cloud Run - see DEPLOY.md,
-# which also explains why App Runner is no longer the target (closed to new customers on
-# 30 April 2026) and what that costs.
+# about who runs it. Deployed to Google Cloud Run - see DEPLOY.md.
 #
-# On the default CLAUDE_PLATFORM=api path the API key is supplied at runtime from the host's
-# secret store. Only CLAUDE_PLATFORM=aws avoids a long-lived key, by taking SigV4 credentials
-# from a task role; that path exists but is not the default. See SECURITY.md.
+# The model is reached through the first-party Claude API. The API key is supplied at runtime
+# from Google Secret Manager and is scoped to a spend-capped Claude workspace. See SECURITY.md.
 FROM python:3.13-slim
 
 WORKDIR /app
@@ -40,9 +37,9 @@ ENV PYTHONUNBUFFERED=1 \
     CLAUDE_EFFORT=medium \
     STREAMLIT_SERVER_HEADLESS=true \
     STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
-# Provide at runtime: ANTHROPIC_API_KEY (from AWS Secrets Manager), APP_PASSCODE,
-# AGENT_ENV=prod, and the SPEND_CAP_* guards. For Claude Platform on AWS instead,
-# set CLAUDE_PLATFORM=aws with AWS_REGION and ANTHROPIC_AWS_WORKSPACE_ID.
+# Provide at runtime: ANTHROPIC_API_KEY (from Google Secret Manager), APP_PASSCODE or
+# APP_PUBLIC=1, AGENT_ENV=prod, the SPEND_CAP_* guards, and AGENT_AUDIT_PATH /
+# AGENT_AUDIT_SHARD for a durable audit trail (see DEPLOY.md).
 
 EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD curl -f http://localhost:8501/_stcore/health || exit 1

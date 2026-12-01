@@ -5,9 +5,9 @@ stack, conventions, hard rules, workflow - add a rule every time the agent does 
 should not do again"). Keep this tight; task-specific detail lives in each project's `specs/`.
 
 ## Stack
-- Python 3.13, LangGraph 1.x + LangChain 1.x, Claude Sonnet 5 via `langchain_anthropic`, first-party
-  Claude API by default; Claude Platform on AWS supported via `CLAUDE_PLATFORM=aws`
-  (`anthropic.AnthropicAWS`, SigV4). See `agents/_claude_aws.py`. No OpenAI.
+- Python 3.13, LangGraph 1.x + LangChain 1.x, Claude Sonnet 5 via `langchain_anthropic` on the
+  first-party Claude API. See `agents/_claude_aws.py`. No OpenAI.
+- Deployed as a container on Google Cloud Run; secrets in Google Secret Manager.
 - SQLite for data, Chroma (local embedder) for RAG, Streamlit for UI, sklearn for models.
 - Exact versions pinned in `requirements.txt`. Do not loosen pins.
 
@@ -44,7 +44,7 @@ python data/fetch_frameworks.py          # which source PDFs to download (see DA
 pytest tests/test_closed_loop.py tests/test_corpus_and_retrieval.py
 python tests/test_harness.py             # script-style (OI-08)
 python tests/test_validator_tools.py     # script-style (OI-08)
-python evals/run_evals.py --all   # trigger / trajectory / judge evals (needs AWS config)
+python evals/run_evals.py --all   # trigger / trajectory / judge evals (needs ANTHROPIC_API_KEY)
 streamlit run app.py
 ```
 A change ships when tests pass AND evals meet the gate (trigger >= 90%, negatives hold,

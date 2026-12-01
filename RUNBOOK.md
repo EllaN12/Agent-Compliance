@@ -1,139 +1,139 @@
 # Runbook — Agentic Compliance Team
 
-Operating procedures for this service: how to run it, what to check when it misbehaves, and
-what to do when something goes wrong. Architecture is in [README.md](README.md); the
-control mapping is in [AGENTIC_ENGINEERING_REVIEW.md](AGENTIC_ENGINEERING_REVIEW.md).
+Operating procedures for this service: provisioning, routine operation, monitoring,
+troubleshooting and incident response. Architecture is described in [README.md](README.md);
+the control mapping is in [AGENTIC_ENGINEERING_REVIEW.md](AGENTIC_ENGINEERING_REVIEW.md);
+deployment design decisions are in [DEPLOY.md](DEPLOY.md).
 
-**Service owner:** EllaN12 · **Deployment target:** Amazon ECS Express Mode or Google Cloud
-Run (phase 7 chooses; App Runner is closed to new customers) · **Model:** Claude Sonnet 5
-at `effort=medium`, first-party Claude API on a spend-capped workspace
+**Service owner:** EllaN12 · **Hosting:** Google Cloud Run (`us-central1`) · **Secrets:**
+Google Secret Manager · **Model:** Claude Sonnet 5 at `effort=medium`, first-party Claude API
+on a spend-capped workspace
 
 ---
 
 ## 1. Quick reference
 
-| | |
+| Item | Value |
 |---|---|
 | Health check | `GET /_stcore/health` → `ok` |
-| App port | 8501 |
-| Audit trail | `data/audit/trace.jsonl` (JSONL, one span per line) |
+| Application port | 8501 |
+| Audit trail | `data/audit/trace.jsonl` locally; a mounted Cloud Storage bucket in production (JSONL, one span per line) |
 | Filed tickets | `data/tickets/filed_tickets.jsonl` |
-| Policy | `policies.yaml` — reloaded at process start only |
+| Policy | `policies.yaml` — loaded at process start only |
 | Recursion cap | 12 model calls per turn (cost circuit breaker) |
-| Cold start | 20–40 s on a fresh container |
+| Cold start | 20–40 s on a new container |
 
 ### Required configuration
 
 | Variable | Required | Notes |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | yes | Key scoped to a Console workspace that has a spend limit (phase 2). Create it with **no expiry** — expiry cannot be extended later; see §3.7 |
-| `CLAUDE_PLATFORM` | no | `api` (default) or `aws` for Claude Platform on AWS — see §2.14 |
-| `AWS_REGION`, `ANTHROPIC_AWS_WORKSPACE_ID` | only if `CLAUDE_PLATFORM=aws` | Unused on the default path |
-| `AGENT_ENV` | no | `dev` (default) or `prod` — `prod` blocks `list_evidence_files` |
-| `CLAUDE_MODEL` | no | `claude-sonnet-5` (default) or `claude-opus-5` |
-| `CLAUDE_EFFORT` | no | Worker thinking depth; `medium` default |
-| `CLAUDE_CACHE` | no | `1` default; `0` disables prompt caching |
-| `SPEND_CAP_USD_MONTH` / `_DAY` | no | App-level spend guard; 0 or unset means not enforced here |
-| `MAX_TURNS_PER_SESSION` | no | Caps one visitor's session |
-| `APP_PASSCODE` | **in prod** | Shared passcode for the public endpoint. With `AGENT_ENV=prod` and no passcode the app refuses to serve |
-| `APP_PUBLIC` | no | `1` serves the endpoint ungated in prod. An explicit decision, so a passcode that failed to resolve still refuses rather than silently opening |
+| `ANTHROPIC_API_KEY` | Yes | Key scoped to a Claude Console workspace with a spend limit (phase 2). Create it with **no expiry**; expiry cannot be extended later (see §3.6) |
+| `AGENT_ENV` | No | `dev` (default) or `prod`; `prod` blocks `list_evidence_files` and makes the passcode gate fail closed |
+| `CLAUDE_MODEL` | No | `claude-sonnet-5` (default) or `claude-opus-5` |
+| `CLAUDE_EFFORT` | No | Worker reasoning effort; `medium` by default |
+| `CLAUDE_CACHE` | No | `1` by default; `0` disables prompt caching |
+| `SPEND_CAP_USD_MONTH` / `_DAY` | No | Application-level spend guard; 0 or unset means not enforced by the application |
+| `MAX_TURNS_PER_SESSION` | No | Limits the number of turns in one visitor session |
+| `APP_PASSCODE` | **In production, unless `APP_PUBLIC=1`** | Shared passcode for the public endpoint. With `AGENT_ENV=prod` and neither this nor `APP_PUBLIC` set, the application refuses to serve |
+| `APP_PUBLIC` | No | `1` serves the endpoint without a passcode in production. This is an explicit decision, so a passcode that failed to resolve still results in refusal rather than an open endpoint |
+| `AGENT_AUDIT_PATH` / `AGENT_AUDIT_SHARD` | In production | Location of the audit trail, and `auto` to write one shard per process (see DEPLOY.md) |
+| `CORPUS_EXCLUDE` | No | Publications excluded from the index; the image sets `SSAE No. 18` (see DATA.md) |
 
 ---
 
-## 2. Implementation — from zero to production
+## 2. Implementation — from initial setup to production
 
-First-time provisioning, step by step. Every phase ends with a checkpoint that tells you
-whether to continue. Do not skip one because the previous phase "looked fine" — several of
-these fail silently if you do.
+First-time provisioning, step by step. Each phase concludes with a checkpoint that determines
+whether to proceed. Checkpoints must not be skipped on the basis that a previous phase
+appeared successful; several of these failures are otherwise silent.
 
-**Phases 1–6 get the whole system running locally** and cost only a few cents of model
-usage. **Phases 7–13 put it on the internet.** **Phase 12 is not optional**: it is what
-stops a public URL from spending an unbounded amount of money.
+**Phases 1–6 establish a complete local installation** at a model cost of a few cents.
+**Phases 7–12 deploy it to the public internet.** **Phase 11 is mandatory**: it prevents a
+public URL from incurring unbounded cost.
 
-Two decisions are already made for you and are worth knowing before you start:
+Two decisions have been made in advance and should be understood before starting:
 
-- **The model is reached through the first-party Claude API** (`CLAUDE_PLATFORM=api`, the
-  default), not Claude Platform on AWS. Both are supported and cost the same per token, but
-  only the first-party path lets you cap spend on a dedicated workspace, and it keeps the
-  demo off AWS Marketplace billing. Phase 2 explains the cap; §2.14 covers switching to AWS.
-- **The default model is Claude Sonnet 5 at `effort=medium`**, roughly 60% cheaper per
-  engagement than Opus 5 at `high`, which is the right trade for a demo judged on
-  architecture.
+- **The model is reached through the first-party Claude API.** This path supports a hard
+  spend cap on a dedicated Claude Console workspace, which is the authoritative cost control
+  for a public demonstration. Phase 2 describes the cap.
+- **The default model is Claude Sonnet 5 at `effort=medium`**, approximately 60% less
+  expensive per engagement than Opus 5 at `high`. This is the appropriate trade-off for a
+  demonstration assessed on its architecture.
 
 ---
 
 ### Phase 1 — Prerequisites
 
-Check each one. The versions matter: the code is pinned to Python 3.13.
+Confirm each of the following. The versions are significant: the code is pinned to Python 3.13.
 
 ```bash
 python3 --version          # expect 3.13.x
-docker --version           # expect 28.x or similar; any recent Docker is fine
-aws --version              # expect aws-cli/2.x
-aws sts get-caller-identity
+docker --version           # any recent release is acceptable
+gcloud --version
+gcloud auth list
 ```
 
-That last command should print your account ID, user ARN and user ID as JSON. If it errors,
-run `aws configure` (or `aws sso login`) before going further — every phase from 7 onward
-depends on it.
+The final command should list an active account. If it does not, run `gcloud auth login`
+before proceeding; every phase from 7 onward depends on it.
 
-You also need:
+The following are also required:
 
-- An **Anthropic Console account** with billing set up (https://platform.claude.com)
-- For the AWS path: an **AWS account** in which you can create IAM roles, ECR repositories and
-  ECS services, with a default VPC in the region
-- For the Cloud Run path: a **Google Cloud project** with billing enabled and `gcloud` installed
+- A **Claude Console account** with billing configured (https://platform.claude.com)
+- A **Google Cloud project** with billing enabled
 
-> **Checkpoint:** `aws sts get-caller-identity` returns your account, and you can sign in to
-> the Claude Console.
+> **Checkpoint:** `gcloud auth list` shows an active account, and sign-in to the Claude
+> Console succeeds.
 
 ---
 
 ### Phase 2 — Create a capped Claude workspace
 
-This is the single most important phase for cost control, and it takes about two minutes.
-A **workspace** is a compartment inside your Anthropic organisation with its own API keys
-and its own spend limit. You cannot set a limit on the Default Workspace, so the demo needs
-its own.
+This is the most important phase for cost control and takes approximately two minutes. A
+**workspace** is a compartment within the Anthropic organisation with its own API keys and
+its own spend limit. A limit cannot be set on the Default Workspace, so the demonstration
+requires a dedicated workspace.
 
 1. Open the Claude Console → **Settings → Workspaces**.
-2. Click **Create workspace**. Name it something unambiguous, for example
-   `Portfolio demo — agentic-compliance-team`. Pick a colour so it is obvious in the workspace
-   switcher. Click **Create**.
-3. Open the new workspace → **Spend limits** tab. Set a **monthly spend limit** you would be
-   comfortable losing entirely. **$25–30 is ample** for a portfolio demo: at Sonnet 5
-   defaults an engagement costs roughly $0.24, so $25 is well over a hundred full sessions.
-4. While you are on that tab, set an **alert threshold** (for example at 50% and 80%) so you
-   hear about spend before the cap stops the demo.
+2. Click **Create workspace**. Assign an unambiguous name, for example
+   `Demonstration — agentic-compliance-team`. Select a colour to distinguish it in the
+   workspace switcher. Click **Create**.
+3. Open the new workspace → **Spend limits** tab. Set a **monthly spend limit** no greater
+   than an amount that could be lost in full without concern. **$25–30 is sufficient** for a
+   demonstration deployment: at Sonnet 5 defaults an engagement costs approximately $0.24, so
+   $25 covers well over one hundred complete sessions.
+4. On the same tab, set **alert thresholds** (for example at 50% and 80%) so that spend is
+   reported before the cap halts the demonstration.
 5. Go to **API keys** → **Create key**. Scope the key **to this workspace**, not to all
-   workspaces. Name it for where it will live, for example `demo-agentic-compliance-team`.
-6. Set the expiration to **Never**. The key will live in the host's secret store and be rotated
-   deliberately (§3.7); a 30-day key silently breaks the demo a month after you deploy it,
-   and **expiry cannot be changed after the key is created**. If your organisation enforces
-   a maximum expiration policy, **Never** is unavailable — pick the longest allowed and put
-   the rotation date in your calendar.
-7. Copy the key once — the Console will not show it again. Keep it out of the repository,
-   out of your shell history, and out of any file you might commit.
+   workspaces. Name it after its deployment location, for example
+   `demo-agentic-compliance-team`.
+6. Set the expiration to **Never**. The key will reside in Secret Manager and be rotated
+   deliberately (§3.6); a 30-day key would cause the demonstration to fail without warning a
+   month after deployment, and **expiry cannot be changed after the key is created**. If the
+   organisation enforces a maximum expiration policy, **Never** is unavailable — select the
+   longest permitted period and schedule the rotation date.
+7. Copy the key immediately; the Console will not display it again. It must not be stored in
+   the repository, in shell history, or in any file that may be committed.
 
 ```bash
-export ANTHROPIC_API_KEY='sk-ant-...'     # leading space keeps it out of shell history in most shells
+ export ANTHROPIC_API_KEY='sk-ant-...'     # leading space keeps it out of shell history in most shells
 ```
 
-What this buys you: every request made with that key runs in that workspace and counts only
-against its cap. When the cap is reached **the API itself refuses requests** — HTTP 400,
-message beginning *"You have reached your specified workspace API usage limits"*. No bug in
-this repository can spend past it, and the demo cannot touch budget used for anything else.
+Effect of this configuration: every request made with that key runs in that workspace and
+counts only against its cap. When the cap is reached **the API itself refuses requests** —
+HTTP 400, with a message beginning *"You have reached your specified workspace API usage
+limits"*. No defect in this repository can cause spend beyond it, and the demonstration
+cannot consume budget allocated to other purposes.
 
 > **Checkpoint:** the workspace appears under Settings → Workspaces with a monthly spend
-> limit shown, and you hold a key scoped to it.
+> limit shown, and a key scoped to it has been issued.
 
 ---
 
-### Phase 3 — Get it running locally
+### Phase 3 — Local installation
 
 ```bash
-git clone https://github.com/EllaN12/agentic-compliance-team.git
-cd agentic-compliance-team
+git clone https://github.com/EllaN12/Agent-Compliance.git
+cd Agent-Compliance
 
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
@@ -141,17 +141,13 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-The install pulls pinned versions; it should end without resolver warnings.
+The installation retrieves pinned versions and should complete without resolver warnings.
 
-```bash
-cp .env.example .env
-```
+Create `.env` containing one value, `ANTHROPIC_API_KEY`, set to the key from phase 2. The
+defaults for all other settings are the intended configuration. `.env` is excluded from
+version control.
 
-Edit `.env` and set **one** line — `ANTHROPIC_API_KEY` — to the key from phase 2. Leave
-everything else commented; the defaults are the intended configuration. `.env` is
-gitignored.
-
-Now build the synthetic data:
+Build the synthetic data:
 
 ```bash
 python data/build_findings_db.py           # synthetic systems, controls, findings
@@ -159,65 +155,68 @@ python data/build_remediated_evidence.py   # remediated evidence fixtures
 python data/fetch_frameworks.py            # lists the source PDFs to download
 ```
 
-> **Checkpoint:** the build script prints what it created and exits 0. Nothing so far has
-> called a model or cost anything.
+> **Checkpoint:** each build script reports what it created and exits 0. No model has been
+> called and no cost has been incurred at this stage.
 
 ---
 
-### Phase 4 — Verify offline
+### Phase 4 — Offline verification
 
 ```bash
-pytest                                # 46 tests
+pytest                                # full pytest suite
 python tests/test_harness.py          # policy, approval gate, audit trail, eval scoring
 python tests/test_validator_tools.py  # the deterministic checks
 ```
 
 Every suite must pass. None of them calls a model, so a failure here is a code or data
-problem, not a credentials problem — resolve it before spending anything.
+problem, not a credentials problem — resolve it before incurring any cost.
 
-> **Checkpoint:** `46 passed`, then `ALL PASS` twice.
+> **Checkpoint:** pytest reports no failures, followed by `ALL PASS` from each script-style
+> suite.
 
 ---
 
 ### Phase 5 — First live model call
 
-This is the first thing that costs money — a few cents.
+This is the first step that incurs cost, amounting to a few cents.
 
 ```bash
 streamlit run app.py
 ```
 
-Open http://localhost:8501. In development `AGENT_ENV` is unset, so the passcode gate stays
-open. Ask the sidebar example:
+Open http://localhost:8501. In development `AGENT_ENV` is unset, so the passcode gate remains
+open. Submit the example question from the sidebar:
 
 > *"Which controls apply to an agent that can merge pull requests on its own?"*
 
-Watch the status line above the answer: it streams the supervisor's routing decision, then
-each tool call, then the worker's answer token by token, and finishes with a summary like
+Observe the status line above the answer: it streams the supervisor's routing decision, then
+each tool call, then the worker's answer token by token, and concludes with a summary such as
 *"Done in 14.2s · 5 model calls · 6 tool calls · 18,340 tokens"*.
 
-> **Checkpoint:** you get an answer citing control IDs such as `[NIST AI RMF MEASURE-2.6]`, and the turn summary reports a token count. If
-> it fails: a `RuntimeError` naming `ANTHROPIC_API_KEY` means `.env` was not loaded or the
-> variable is not exported; a 400 mentioning spend limits means the workspace cap from phase
-> 2 is already reached; anything else, see §5 Troubleshooting.
+> **Checkpoint:** the answer cites control IDs such as `[NIST AI RMF MEASURE-2.6]`, and the
+> turn summary reports a token count. On failure: a `RuntimeError` naming
+> `ANTHROPIC_API_KEY` means `.env` was not loaded or the variable is not exported; a 400
+> referring to spend limits means the workspace cap from phase 2 has already been reached; for
+> any other error, see §5 Troubleshooting.
 
 ---
 
 ### Phase 6 — Record the eval baseline
 
-Do this **before** deploying. It is the evidence the system works, it costs about a dollar,
-and it closes open item **OI-01** in the requirements matrix.
+Complete this **before** deploying. It provides evidence that the system functions as
+specified, costs approximately one dollar, and closes open item **OI-01** in the requirements
+matrix.
 
 ```bash
 python evals/run_evals.py --all --k 2
 ```
 
-The runner prints each case as it goes, then a summary: trigger accuracy against the 90%
-bar, and `pass^2` per trajectory. If trigger accuracy is below 90%, or a negative case
-routes to the worker it should have avoided, iterate the supervisor prompt in
-`agents/supervisor.py` and run it again — that is the loop the eval exists for.
+The runner reports each case as it executes, followed by a summary: trigger accuracy against
+the 90% threshold, and `pass^2` per trajectory. If trigger accuracy is below 90%, or a
+negative case routes to the worker it should have avoided, revise the supervisor prompt in
+`agents/supervisor.py` and run the suite again; this iteration is the purpose of the eval.
 
-When it passes, commit the run so a reader can see it:
+Once it passes, commit the run so that it is available for review:
 
 ```bash
 cp evals/last_run.json evals/sample_run.json
@@ -230,88 +229,30 @@ git commit -m "Record eval baseline"
 
 ---
 
-> **Phases 7–13 deploy to the internet.** If you only want the system running locally, stop
-> here — phases 1–6 are a complete, verified setup.
+> **Phases 7–12 deploy to the public internet.** If only a local installation is required,
+> stop here — phases 1–6 constitute a complete, verified setup.
 
 ---
-### Phase 7 — Choose a host, and prepare the account
 
-**AWS App Runner is no longer an option for a new deployment.** It stopped accepting new
-customers on 30 April 2026. Existing services keep running and keep getting security and
-availability work, but there is no new onboarding — if this account has never run an App
-Runner service, the path is closed. AWS directs new deployments to **Amazon ECS Express Mode**.
-
-That is not a like-for-like swap on price. App Runner billed provisioned memory while idle
-and vCPU only while serving; Fargate bills both continuously, and Express Mode always
-provisions an Application Load Balancer, which is a fixed charge that survives scaling to
-zero. The full table is in `DEPLOY.md`; the short version:
-
-| Host | Idle / month | Trade |
-|---|---|---|
-| **Cloud Run**, min instances 0 | **~$0** | free tier covers portfolio traffic; a 20–40 s cold start on the first visit |
-| **ECS Express Mode**, min 1 task | **~$50** | always warm, everything inside one AWS account |
-| ECS Express Mode, min 0 tasks | ~$16–18 | the ALB is billed anyway, so you pay the floor *and* take the cold start |
-
-Phases 8–11 give both. **7A** steps are AWS; **7B** steps are Google Cloud. Do one set.
-If you only want a link an employer can click, do 7B — the cold start is the only cost and
-`app.py` shows a spinner through it.
-
-**7A. AWS.**
-
-```bash
-export AWS_REGION=us-east-1
-export ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-export SERVICE=agentic-compliance-team
-echo "$ACCOUNT in $AWS_REGION, deploying $SERVICE"
-```
-
-Express Mode puts an internet-facing load balancer in the region's **default VPC and public
-subnets**. Confirm one exists, or you will pass your own subnets later:
-
-```bash
-aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text
-```
-
-**7B. Google Cloud.**
+### Phase 7 — Prepare the Google Cloud project
 
 ```bash
 export GCP_REGION=us-central1          # us-central1, us-east1 or us-west1 for the free tier
 export SERVICE=agentic-compliance-team
 gcloud config set project YOUR_PROJECT_ID
 export PROJECT=$(gcloud config get-value project)
-gcloud services enable run.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com
+gcloud services enable run.googleapis.com secretmanager.googleapis.com \
+  artifactregistry.googleapis.com cloudbuild.googleapis.com
 ```
 
-> **Checkpoint:** the variables echo back non-empty, and on 7A the default-VPC query returns
-> a `vpc-` id rather than `None`.
+> **Checkpoint:** the variables are non-empty and the services report as enabled.
 
 ---
 
 ### Phase 8 — Store the secrets
 
-The key must never be typed into a service configuration, where it is readable by anyone with
-describe access, and never baked into the image.
-
-**8A. AWS Secrets Manager.**
-
-```bash
-aws secretsmanager create-secret \
-  --name "$SERVICE/anthropic-api-key" \
-  --description "Claude API key, scoped to the capped portfolio demo workspace" \
-  --secret-string "$ANTHROPIC_API_KEY"
-
-export KEY_ARN=$(aws secretsmanager describe-secret \
-  --secret-id "$SERVICE/anthropic-api-key" --query ARN --output text)
-
-export APP_PASSCODE=$(python -c "import secrets; print(secrets.token_urlsafe(12))")
-aws secretsmanager create-secret --name "$SERVICE/app-passcode" --secret-string "$APP_PASSCODE"
-export PASSCODE_ARN=$(aws secretsmanager describe-secret \
-  --secret-id "$SERVICE/app-passcode" --query ARN --output text)
-
-echo "passcode: $APP_PASSCODE"     # record it now; the secret is write-only from here
-```
-
-**8B. Google Secret Manager.**
+The key must never be entered into a service configuration, where it is readable by anyone
+with describe access, and must never be included in the image.
 
 ```bash
 printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
@@ -321,9 +262,8 @@ printf '%s' "$APP_PASSCODE" | gcloud secrets create app-passcode --data-file=-
 echo "passcode: $APP_PASSCODE"
 ```
 
-Cloud Run resolves secrets with the service's runtime service account. The default compute
-service account can already read them in most projects; if the deploy in phase 11 fails on
-permissions, grant it explicitly:
+Cloud Run resolves secrets using the service's runtime service account. Grant it access to
+the two secrets explicitly:
 
 ```bash
 export RUNTIME_SA=$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com
@@ -333,159 +273,58 @@ for s in anthropic-api-key app-passcode; do
 done
 ```
 
-> **Checkpoint:** on 8A both ARNs are non-empty; on 8B `gcloud secrets list` shows both. The
-> passcode is written down somewhere you can find it — you cannot read it back out.
+> **Checkpoint:** `gcloud secrets list` shows both secrets, and the passcode has been
+> recorded in a secure location.
 
 ---
 
-### Phase 9 — Create the two IAM roles (AWS path only)
+### Phase 9 — Build and push the image
 
-Skip to phase 10 if you are deploying to Cloud Run.
+`data/fetch_frameworks.py` must report all sources present before building; otherwise the
+image ships with an incomplete corpus.
 
-Express Mode needs two roles doing different jobs. Creating the wrong one is the usual first
-failure, so they are separated here. Note the trust principals differ by one word:
-`ecs-tasks.amazonaws.com` versus `ecs.amazonaws.com`.
-
-**9a. The task execution role** — what ECS does *on your behalf*: pull the image, write logs,
-and resolve the two secrets at task start.
-
-```bash
-cat > /tmp/trust-exec.json <<'JSON'
-{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
- "Principal":{"Service":"ecs-tasks.amazonaws.com"},"Action":"sts:AssumeRole"}]}
-JSON
-
-aws iam create-role --role-name "$SERVICE-exec" \
-  --assume-role-policy-document file:///tmp/trust-exec.json
-aws iam attach-role-policy --role-name "$SERVICE-exec" \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-```
-
-`AmazonECSTaskExecutionRolePolicy` does **not** grant access to your secrets. Without the
-next step the task fails to start with a `ResourceInitializationError`, whose message does
-not obviously point at IAM:
-
-```bash
-cat > /tmp/read-secrets.json <<JSON
-{"Version":"2012-10-17","Statement":[{
-  "Effect":"Allow",
-  "Action":["secretsmanager:GetSecretValue"],
-  "Resource":["$KEY_ARN","$PASSCODE_ARN"]
-}]}
-JSON
-
-aws iam put-role-policy --role-name "$SERVICE-exec" \
-  --policy-name read-demo-secrets --policy-document file:///tmp/read-secrets.json
-```
-
-The `Resource` list names the two ARNs rather than `*`. The task can read these two secrets
-and nothing else in the account.
-
-**9b. The infrastructure role** — what ECS may *create for you*: the load balancer, target
-groups, security groups, scaling policies. Different trust principal, hence a separate role.
-
-```bash
-cat > /tmp/trust-infra.json <<'JSON'
-{"Version":"2012-10-17","Statement":[{
- "Sid":"AllowAccessInfrastructureForECSExpressServices","Effect":"Allow",
- "Principal":{"Service":"ecs.amazonaws.com"},"Action":"sts:AssumeRole"}]}
-JSON
-
-aws iam create-role --role-name "$SERVICE-infra" \
-  --assume-role-policy-document file:///tmp/trust-infra.json
-aws iam attach-role-policy --role-name "$SERVICE-infra" \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
-```
-
-IAM roles are eventually consistent. A `create-express-gateway-service` call made straight
-after this can fail to assume the role — wait a minute and retry rather than debugging it.
-
-> **Checkpoint:** `aws iam get-role --role-name "$SERVICE-exec"` and the same for
-> `"$SERVICE-infra"` both return a role.
-
----
-
-### Phase 10 — Build and push the image
-
-**10A. ECR.**
-
-```bash
-export IMAGE="${ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com/${SERVICE}:latest"
-
-aws ecr create-repository --repository-name "$SERVICE" >/dev/null 2>&1 || true
-aws ecr get-login-password --region "$AWS_REGION" \
-  | docker login --username AWS --password-stdin "${IMAGE%%/*}"
-
-docker build --platform linux/amd64 -t "$IMAGE" .
-docker push "$IMAGE"
-```
-
-**10B. Artifact Registry.**
+**Cloud Build (preferred).** Builds the image, runs the test suites inside it, verifies the
+contents of the shipped vector store, and pushes only if every step passes:
 
 ```bash
 gcloud artifacts repositories create apps --repository-format=docker --location=$GCP_REGION 2>/dev/null || true
-gcloud auth configure-docker $GCP_REGION-docker.pkg.dev --quiet
 export IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT}/apps/${SERVICE}:latest"
+gcloud builds submit --config cloudbuild.yaml --substitutions=_IMAGE="$IMAGE" .
+```
 
+**Local Docker (alternative).**
+
+```bash
+gcloud auth configure-docker $GCP_REGION-docker.pkg.dev --quiet
 docker build --platform linux/amd64 -t "$IMAGE" .
 docker push "$IMAGE"
 ```
 
-> **Braces around `${SERVICE}` are not style.** In zsh — the default shell on macOS —
+> **The braces around `${SERVICE}` are required.** In zsh — the default shell on macOS —
 > `:l` after a parameter expansion is the *lowercase modifier*, so `$SERVICE:latest` expands
-> to `${SERVICE:l}` followed by a literal `atest`, and you get an image called
-> `…/agentic-compliance-teamatest`. The build succeeds, the push succeeds, and the deploy
-> fails with "image not found" for a name you never typed. `${SERVICE}:latest` is immune.
+> to `${SERVICE:l}` followed by a literal `atest`, producing an image named
+> `…/agentic-compliance-teamatest`. The build and the push both succeed, and the deployment
+> then fails with "image not found" for a name that was never entered. `${SERVICE}:latest` is
+> not affected.
 
-`--platform linux/amd64` is not optional on Apple silicon. Fargate and Cloud Run both run
-x86 here, and an arm64 image fails to start with an exec format error. (Fargate can run
-arm64 if you also pass `--cpu-architecture ARM64` in phase 11, which is about 20% cheaper —
-but then build `linux/arm64`, and keep the two in step.)
+`--platform linux/amd64` is mandatory when building on Apple silicon. Cloud Run runs x86, and
+an arm64 image fails to start with an exec format error.
 
 The build embeds the framework corpus into Chroma, so the image ships with the vector store
-populated and the first RAG question does not pay for it. Expect a few minutes.
-`data/fetch_frameworks.py` must report all sources present before you build, or the image
-ships with an incomplete corpus.
+populated and the first RAG query does not incur the indexing cost. The build takes several
+minutes.
 
-> **Checkpoint:** on 10A `aws ecr describe-images --repository-name "$SERVICE"` lists a
-> `latest` tag with a recent push; on 10B `gcloud artifacts docker images list $GCP_REGION-docker.pkg.dev/$PROJECT/apps` does.
+> **Checkpoint:** `gcloud artifacts docker images list $GCP_REGION-docker.pkg.dev/$PROJECT/apps`
+> lists the image with a recent push.
 
 ---
 
-### Phase 11 — Create the service
-
-**11A. Amazon ECS Express Mode.** `--cpu` and `--memory` are vCPU and GB here, not task units.
-
-```bash
-aws ecs create-express-gateway-service \
-  --service-name "$SERVICE" \
-  --execution-role-arn "arn:aws:iam::$ACCOUNT:role/$SERVICE-exec" \
-  --infrastructure-role-arn "arn:aws:iam::$ACCOUNT:role/$SERVICE-infra" \
-  --cpu 1 --memory 2 \
-  --health-check-path /_stcore/health \
-  --scaling-target '{"minTaskCount":1,"maxTaskCount":2}' \
-  --primary-container "{\"image\":\"$IMAGE\",\"containerPort\":8501,\"environment\":[{\"name\":\"AGENT_ENV\",\"value\":\"prod\"},{\"name\":\"SPEND_CAP_USD_MONTH\",\"value\":\"25\"},{\"name\":\"SPEND_CAP_USD_DAY\",\"value\":\"3\"},{\"name\":\"MAX_TURNS_PER_SESSION\",\"value\":\"12\"}],\"secrets\":[{\"name\":\"ANTHROPIC_API_KEY\",\"valueFrom\":\"$KEY_ARN\"},{\"name\":\"APP_PASSCODE\",\"valueFrom\":\"$PASSCODE_ARN\"}]}" \
-  --monitor-resources
-```
-
-`--monitor-resources` streams provisioning status until the service is `ACTIVE`; interrupt it
-and the service details print, including the URL. Afterwards:
-
-```bash
-export SERVICE_ARN=$(aws ecs list-services --cluster default \
-  --query "serviceArns[?contains(@,'$SERVICE')]|[0]" --output text)
-aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" \
-  --query 'service.activeConfigurations[].ingressPaths[].endpoint' --output text
-```
-
-The URL has the form `https://<service>.ecs.<region>.on.aws/`, with TLS already terminated.
-
-**11B. Google Cloud Run.**
+### Phase 10 — Create the service
 
 ```bash
 gcloud run deploy "$SERVICE" \
   --image "$IMAGE" --region "$GCP_REGION" --port 8501 \
-  --cpu 1 --memory 2Gi --cpu-boost \
+  --cpu 1 --memory 2Gi --cpu-boost --execution-environment gen2 \
   --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
   --session-affinity --allow-unauthenticated \
   --set-env-vars AGENT_ENV=prod,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
@@ -494,134 +333,94 @@ gcloud run deploy "$SERVICE" \
 gcloud run services describe "$SERVICE" --region "$GCP_REGION" --format='value(status.url)'
 ```
 
-Settings that carry real consequences on either path:
+Then mount the durable audit trail, as described in DEPLOY.md, **Durable audit trail**.
+Without it, the spend caps reset whenever an instance stops.
+
+Settings with material consequences:
 
 - **`AGENT_ENV=prod`** activates the production `blocked_tools` in `policies.yaml` *and* makes
-  the passcode gate fail closed. Without it the app serves ungated.
-- **`maxTaskCount` / `--max-instances` 2** bounds cost on two axes at once: each instance
-  carries its own hosting charge, and each one can spend Claude credit.
-- **Secrets by reference, not value.** `secrets` / `--set-secrets`, never `environment` /
-  `--set-env-vars`, for the key and the passcode, so the values never land in the service
-  configuration.
-- **Cloud Run only:** `--session-affinity` and `--timeout 3600` are required, not tuning.
-  Streamlit holds a websocket and keeps session state in the server process; without affinity
-  a reconnect can land on another instance and lose the visitor's thread, and the default
-  300 s timeout would cut an engagement off mid-answer.
+  the passcode gate fail closed. Without it the application serves ungated.
+- **`--max-instances 2`** bounds cost: each instance can incur Claude API charges.
+- **Secrets by reference, not value.** `--set-secrets`, never `--set-env-vars`, for the key
+  and the passcode, so the values never appear in the service configuration.
+- **`--session-affinity` and `--timeout 3600` are required, not tuning.** Streamlit holds a
+  websocket and keeps session state in the server process; without affinity a reconnect can
+  reach another instance and lose the visitor's thread, and the default 300 s timeout would
+  terminate an engagement mid-response.
 
-> **Checkpoint:** the service is `ACTIVE` / `Ready`, and
+> **Checkpoint:** the service is `Ready`, and
 > `curl -s https://YOUR-SERVICE-URL/_stcore/health` returns `ok`.
 
 ---
 
-### Phase 12 — Protect the public endpoint
+### Phase 11 — Protect the public endpoint
 
-The URL is now reachable by anyone who has it, and **every turn spends real money**. Four
-controls, none optional.
+The URL is now reachable by any holder of the link, and **every turn incurs model charges**.
+Four controls apply, all of them mandatory.
 
-**12a. Confirm the gate is in the state you intended.** Open the service URL in a private
-window.
+**11a. Confirm the gate is in the intended state.** Open the service URL in a private window.
 
-> A health check returns `ok` either way — it reports that Streamlit started, nothing more.
-> Only the browser check tells you which state you are in.
+> A health check returns `ok` in every state — it reports only that Streamlit has started.
+> Only the browser check establishes the state of the gate.
 
-- Asked for a passcode: the gate is on.
-- Straight into the chat: the endpoint is open. That is correct **only** if you set
-  `APP_PUBLIC=1` on purpose. If you did not, `AGENT_ENV` is not `prod` — check it, because
-  the production `blocked_tools` in `policies.yaml` depend on the same variable, so an
-  ungated app is also an app with the prod tool blocks off.
+- Passcode prompt displayed: the gate is enabled.
+- Chat displayed directly: the endpoint is open. That is correct **only** if `APP_PUBLIC=1`
+  was set deliberately. If it was not, `AGENT_ENV` is not `prod`. Investigate, because the
+  production `blocked_tools` in `policies.yaml` depend on the same variable, so an ungated
+  application is also one with the production tool restrictions disabled.
 - An error refusing to serve: `AGENT_ENV=prod` with no passcode and no `APP_PUBLIC`. Set one
-  or the other.
+  of the two.
 
-> **Running open is a real choice, not a shortcut.** A recruiter will not chase a passcode,
-> and that is a fair reason to leave it off. But then nothing stands between the URL and your
-> balance except the Console workspace limit, so set that limit *first* (12c) and treat
-> `SPEND_CAP_*` as telemetry rather than control — it is code running inside the thing being
-> limited, and a visitor gets a fresh session and a fresh turn counter by reloading.
+> **Operating without a passcode is a deliberate decision, not a shortcut.** External
+> reviewers are unlikely to request a passcode, which is a legitimate reason to operate without
+> one. In that configuration, however, the Console workspace limit is the only control between
+> the public URL and the account balance. Set that limit *first* (11c) and treat
+> `SPEND_CAP_*` as telemetry rather than as a control: it is code executing within the system
+> it limits, and a visitor obtains a new session and turn counter by reloading the page.
 
-**12b. Confirm the spend guards are live.** The sidebar should show a budget bar reading
-*"demo budget: $0.00 of $25.00 this month"*. A plain spend line instead means
-`SPEND_CAP_USD_MONTH` did not reach the container.
+**11b. Confirm the spend guards are active.** The sidebar should show a budget bar reading
+*"demo budget: $0.00 of $25.00 this month"*. If a plain spend line is shown instead,
+`SPEND_CAP_USD_MONTH` was not passed to the container.
 
-**12c. Confirm the workspace cap is the backstop.** In the Claude Console, the demo workspace
-should show its monthly spend limit. This is the only control the application cannot bypass,
-because the API enforces it — and it is the one that matters, because the app's own guards
-are advisory code running inside the thing being limited.
+**11c. Confirm the workspace cap is in place.** In the Claude Console, the demonstration
+workspace should show its monthly spend limit. This is the only control the application
+cannot bypass, because the API enforces it. It is the authoritative control, because the
+application's own guards are advisory code executing within the system being limited.
 
-**12d. Add a hosting budget alarm.**
+**11d. Add a hosting budget alert.** Configure it in the Google Cloud console under
+**Billing → Budgets & alerts**; there is no single CLI call, as it requires the billing account
+ID and a notification channel. Set the threshold at $10 although expected spend is $0; the
+purpose of the alert is to detect the case in which that expectation proves incorrect.
 
-```bash
-# AWS
-cat > /tmp/budget.json <<'JSON'
-{"BudgetName":"portfolio-demo-monthly",
- "BudgetLimit":{"Amount":"60","Unit":"USD"},
- "TimeUnit":"MONTHLY","BudgetType":"COST"}
-JSON
-
-aws budgets create-budget --account-id "$ACCOUNT" \
-  --budget file:///tmp/budget.json \
-  --notifications-with-subscribers '[{
-    "Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN",
-                    "Threshold":80,"ThresholdType":"PERCENTAGE"},
-    "Subscribers":[{"SubscriptionType":"EMAIL","Address":"YOUR_EMAIL"}]}]'
-```
-
-On Google Cloud, set the budget in **Billing → Budgets & alerts** (there is no single CLI
-call: it needs the billing account id and a notification channel). Put the threshold at $10
-even though the expectation is $0 — the point of the alarm is to catch the case where the
-expectation is wrong.
-
-> **Checkpoint:** a private window prompts for the passcode; the sidebar shows a budget bar;
-> the Console workspace shows a spend limit; the hosting budget exists.
+> **Checkpoint:** the gate behaves as intended; the sidebar shows a budget bar; the Console
+> workspace shows a spend limit; the hosting budget exists.
 
 ---
 
-### Phase 13 — Post-deploy smoke test
+### Phase 12 — Post-deployment smoke test
 
-Enter the passcode and ask the phase 5 question again, on the deployed URL.
+Enter the passcode, if one is configured, and submit the phase 5 question on the deployed URL.
 
-> **Checkpoint:** a real answer with a turn summary, a routing table and an evidence log
-> beneath it. A healthy container proves Streamlit started, not that Claude is reachable —
-> only this proves the whole path. If the health check passes but prompts fail, the secret
-> references are the first thing to check: on AWS the execution role's inline policy, on
-> Cloud Run the runtime service account's `secretAccessor` binding.
-
----
-
-### Phase 14 — CI (optional)
-
-Tests run on every push with no secrets. To let the eval job run from CI, add a GitHub OIDC
-role and repository secrets — see `.github/workflows/agent-quality.yml` for what it expects.
-For image pushes, AWS publishes an `aws-actions/amazon-ecs-deploy-express-service` action if
-you want deploys on merge rather than from your laptop.
+> **Checkpoint:** a complete answer with a turn summary, a routing table and an evidence log
+> beneath it. A healthy container demonstrates only that Streamlit has started, not that the
+> Claude API is reachable; only this test verifies the full path. If the health check passes
+> but prompts fail, check first that the runtime service account holds the
+> `secretAccessor` binding from phase 8.
 
 ---
 
-### Phase 15 — Teardown
+### Phase 13 — Continuous integration (optional)
+
+Tests and the secret scan run on every push and require no secrets. The eval job is
+triggered manually; see `.github/workflows/agent-quality.yml` for the repository secrets it
+expects. To deploy on merge rather than from a workstation, invoke `cloudbuild.yaml` from a
+Cloud Build trigger connected to the repository.
+
+---
+
+### Phase 14 — Decommissioning
 
 ```bash
-# AWS
-aws ecs delete-express-gateway-service --service-arn "$SERVICE_ARN" --monitor-resources
-aws ecr delete-repository --repository-name "$SERVICE" --force
-aws secretsmanager delete-secret --secret-id "$SERVICE/anthropic-api-key" --force-delete-without-recovery
-aws secretsmanager delete-secret --secret-id "$SERVICE/app-passcode" --force-delete-without-recovery
-aws iam delete-role-policy --role-name "$SERVICE-exec" --policy-name read-demo-secrets
-aws iam detach-role-policy --role-name "$SERVICE-exec" \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-aws iam delete-role --role-name "$SERVICE-exec"
-aws iam detach-role-policy --role-name "$SERVICE-infra" \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
-aws iam delete-role --role-name "$SERVICE-infra"
-```
-
-Deleting the Express Mode service removes the load balancer it created for you, which is the
-line that was costing money — confirm it is gone rather than assuming:
-
-```bash
-aws elbv2 describe-load-balancers --query "LoadBalancers[?contains(LoadBalancerName,'$SERVICE')]"
-```
-
-```bash
-# Google Cloud
 gcloud run services delete "$SERVICE" --region "$GCP_REGION"
 gcloud secrets delete anthropic-api-key && gcloud secrets delete app-passcode
 gcloud artifacts repositories delete apps --location=$GCP_REGION
@@ -632,32 +431,9 @@ Archiving cannot be undone.
 
 ---
 
-### 2.14 — Using Claude Platform on AWS instead
-
-The repository supports Anthropic's AWS-native path, where requests are SigV4-signed from a
-task role and billed through AWS Marketplace. It removes the API key from the deployment
-entirely, which is the strongest version of the key-handling story — and it only exists on
-the AWS path, so choosing Cloud Run in phase 7 gives it up.
-
-To switch: set `CLAUDE_PLATFORM=aws`, `AWS_REGION` and `ANTHROPIC_AWS_WORKSPACE_ID`, drop the
-`ANTHROPIC_API_KEY` secret, and pass `--task-role-arn` to
-`create-express-gateway-service` with a role holding the inference actions in the
-`aws-external-anthropic` namespace (`CreateInference`, `CountTokens`, `GetModel`, `ListModels`,
-`GetWorkspace` on your workspace ARN, plus account-scoped `ListWorkspaces`). Note that this is
-the **task role**, not the execution role: the execution role is what ECS uses to start the
-task, the task role is what the running container may do.
-
-The trade-off, and the reason the demo does not default to it: spend caps work differently on
-that path, and AWS promotional credits may not cover Marketplace charges — so a credit-funded
-account can find the model spend is not covered. For a public demo where a hard, verifiable
-ceiling matters more than AWS-native identity, the first-party workspace cap is the safer
-default.
-
----
-
 ## 3. Routine procedures
 
-### 2.1 Start locally
+### 3.1 Start locally
 
 ```bash
 source .venv/bin/activate
@@ -667,122 +443,115 @@ python data/fetch_frameworks.py           # confirms the source PDFs are present
 streamlit run app.py
 ```
 
-First run builds the Chroma vector store at `data/frameworks_chroma_v2.db` and downloads
-the local ONNX embedder (~80 MB, once). Expect a slow first start; it is pre-built into the
-Docker image so this does not happen in production.
+The first run builds the Chroma vector store at `data/frameworks_chroma_v2.db` and downloads
+the local ONNX embedder (~80 MB, once). The first start is therefore slow; the store is
+pre-built into the Docker image, so this does not occur in production.
 
-### 2.2 Verify before any deploy
+### 3.2 Verify before any deployment
 
 ```bash
-pytest                              # 21 tests
+pytest
 python tests/test_harness.py        # script-style (OI-08)
 python tests/test_validator_tools.py
 ```
 
-No API key needed. All three must pass. CI runs the same set on every push.
+No API key is required. All three must pass. CI runs the same set on every push, and
+`cloudbuild.yaml` runs it again against the built image.
 
-### 2.3 Deploy / redeploy
+### 3.3 Redeploy
 
-First-time provisioning is §2. For an existing service:
+First-time provisioning is covered in §2. For an existing service, rebuild and push the image
+(phase 9), then roll the service forward explicitly; Cloud Run does not redeploy on a registry
+push:
 
 ```bash
-aws ecr get-login-password | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com
-docker build -t $ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/agentic-compliance-team:latest .
-docker push $ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/agentic-compliance-team:latest
+gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$GCP_REGION"
 ```
 
-Neither host redeploys on a registry push by itself. Roll the service forward explicitly:
-`aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" --monitor-resources`, or
-`gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$GCP_REGION"`. Watch `/_stcore/health` until it returns
-`ok`, then run one example prompt from the sidebar to confirm the model path works —
-a healthy container proves Streamlit started, not that Claude is reachable.
+Confirm that `/_stcore/health` returns `ok`, then run one example prompt from the sidebar to
+confirm the model path works; a healthy container demonstrates only that Streamlit has
+started, not that the Claude API is reachable.
 
-### 2.4 Run the evals
+### 3.4 Run the evals
 
-Costs real money — roughly $1 per full run on the Sonnet 5 default, ~$2–3 if you raise it
-to Opus 5. Requires AWS config.
+Each full run incurs a cost of approximately $1 on the Sonnet 5 default, or approximately
+$2–3 on Opus 5. Requires `ANTHROPIC_API_KEY`.
 
 ```bash
 python evals/run_evals.py --all --k 2
 ```
 
 Gate: trigger accuracy ≥ 90%, negative cases hold, `pass^k` on every trajectory. The run
-writes `evals/last_run.json`. This is **OI-01** — the suite has never been run live, so the
-first run is a task, not a check.
+writes `evals/last_run.json`. This is **OI-01**: the suite has not yet been run against a live
+endpoint, so the first run is a deliverable rather than a routine check.
 
-### 2.5 Rotate the model or cost profile
+### 3.5 Change the model or cost profile
 
 Set `CLAUDE_MODEL` / `CLAUDE_EFFORT` in the service environment and redeploy. The default
-pair is Sonnet 5 at `medium`; Opus 5 at `high` costs roughly 2.5x per engagement. Changing
-either invalidates the prompt cache; the next few turns are slower and dearer.
+pair is Sonnet 5 at `medium`; Opus 5 at `high` costs approximately 2.5 times as much per
+engagement. Changing either invalidates the prompt cache; the subsequent few turns are slower
+and more expensive.
 
----
-
-### 3.7 Rotate the Claude API key
+### 3.6 Rotate the Claude API key
 
 ```bash
 ./scripts/rotate_key.sh
 ```
 
-The script reads the new key from a hidden prompt and pipes it straight to Secret Manager, so
-it is never a command argument — arguments show up in `ps` and in shell history. It validates
-the key against the API *before* cutting anything over, adds the new version, updates `.env`
-so local runs do not silently diverge from the deployed service, restarts the service because
+The script reads the new key from a hidden prompt and pipes it directly to Secret Manager, so
+it is never a command argument; arguments are visible in `ps` and in shell history. It
+validates the key against the API *before* any cutover, adds the new secret version, updates
+`.env` so local runs do not diverge from the deployed service, restarts the service because
 secrets resolve at container start, and only then disables the old version. If the health
-check fails it stops with the old version still enabled, so there is a way back.
+check fails it stops with the old version still enabled, so that the change can be reversed.
 
-Two steps it deliberately leaves to you, because both are Console actions: deleting the old
-key, and confirming the new one belongs to a workspace that still has a spend limit. A new key
-in a different workspace would have no cap at all.
+Two steps are deliberately left to the operator, because both are Console actions: deleting
+the old key, and confirming that the new key belongs to a workspace that still has a spend
+limit. A new key in a different workspace would have no cap.
 
-The manual equivalent, if you would rather do it by hand:
+Rotation is required when a key is approaching expiry, or immediately if one is disclosed.
+Expiration is fixed at creation and **cannot be extended**, and an expired key cannot be
+reactivated — requests return `401 authentication_error`. Anthropic notifies the key's
+creator by email 7 days in advance for keys with a lifetime of 14 days or more. Deployment
+keys should be created with **no expiry**, since they reside in Secret Manager and are rotated
+deliberately. If the organisation enforces a maximum expiration policy, **Never** is
+unavailable and this procedure becomes a recurring scheduled task.
 
-Needed when a key is approaching expiry, or immediately if one leaks. Expiration is fixed
-at creation and **cannot be extended**, and an expired key cannot be reactivated — requests
-return `401 authentication_error`. Anthropic emails the key's creator 7 days ahead for keys
-with a lifetime of 14 days or more.
-
-Prefer creating deployment keys with **no expiry**, since they live in Secrets Manager and
-are rotated deliberately. If your organisation enforces a maximum expiration policy,
-**Never** is unavailable and this procedure becomes a recurring calendar item.
-
-Rotate with no downtime — create the new key before retiring the old one:
+The equivalent manual procedure, which creates the new key before retiring the old one so
+there is no downtime:
 
 ```bash
 # 1. In the Console: Settings > API keys > Create key.
-#    Same workspace as the old key, same naming, expiry Never.
+#    Same workspace as the old key, same naming convention, expiry Never.
 
-# 2. Point the existing secret at the new value. The service references it by ARN, so
-#    nothing in the service configuration changes.
-#    On Cloud Run: gcloud secrets versions add anthropic-api-key --data-file=-
-#    (":latest" in the service's --set-secrets picks up the new version on next start)
-aws secretsmanager put-secret-value \
-  --secret-id "$SERVICE/anthropic-api-key" \
-  --secret-string 'sk-ant-api03-NEW-KEY'
+# 2. Add the new value as a new secret version. The service references ":latest", so nothing
+#    in the service configuration changes.
+gcloud secrets versions add anthropic-api-key --data-file=-
 
-# 3. Restart the service so the container picks it up. Environment secrets are resolved
-#    at container start, so a running instance keeps the old value until it is replaced.
-aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" --monitor-resources
-# Cloud Run: gcloud run services update "$SERVICE" --region "$GCP_REGION"
+# 3. Restart the service so the container picks it up. Secrets are resolved at container
+#    start, so a running instance retains the old value until it is replaced.
+gcloud run services update "$SERVICE" --region "$GCP_REGION"
 
 # 4. Verify on the deployed URL, then delete the old key in the Console.
 ```
 
-Step 3 is the one that is easy to miss: updating the secret alone changes nothing for a
+Step 3 is the step most frequently omitted: updating the secret alone has no effect on a
 container that is already running.
 
-> **Checkpoint:** a question on the deployed URL returns an answer after the redeployment,
-> and the old key is deleted rather than left disabled.
+> **Checkpoint:** a question on the deployed URL returns an answer after the restart, and the
+> old key has been deleted rather than left disabled.
 
-If a key has leaked, do step 1 and 2 immediately, then **Disable** the old key in the
-Console rather than deleting it — Disable is reversible if you have misidentified which key
-is in use, Delete is not.
+If a key has been disclosed, perform steps 1 and 2 immediately, then **Disable** the old key
+in the Console rather than deleting it. Disabling is reversible should the key in use have
+been misidentified; deletion is not.
+
+---
 
 ## 4. Monitoring
 
-### 3.1 The audit trail is the primary instrument
+### 4.1 The audit trail is the primary instrument
 
-Every span is one JSON line in `data/audit/trace.jsonl`:
+Every span is one JSON line in the audit trail:
 
 | Span | Emitted by | Key fields |
 |---|---|---|
@@ -805,17 +574,19 @@ jq -c 'select(.span=="tool" and (.status=="denied" or .status=="awaiting_approva
 jq -c 'select(.span=="worker")|{thread_id,worker,duration_ms}' data/audit/trace.jsonl | sort -t: -k4 -rn | head
 ```
 
-### 3.2 What to watch
+In production, run the same queries over the shards in the mounted bucket.
+
+### 4.2 Indicators
 
 | Signal | Healthy | Investigate when |
 |---|---|---|
 | Model calls per turn | 3–8 | ≥ 11 — approaching the recursion cap |
-| `status: denied` on tools | rare | any sustained rate — a worker is repeatedly reaching for a tool it lacks |
-| Cache reads | present after the first turn | absent — a silent cache invalidator; check for a changed prefix |
-| Turn latency | 10–25 s | > 60 s consistently |
+| `status: denied` on tools | Rare | Any sustained rate — a worker is repeatedly requesting a tool it is not granted |
+| Cache reads | Present after the first turn | Absent — indicates silent cache invalidation; check for a changed prefix |
+| Turn latency | 10–25 s | Consistently > 60 s |
 
-The UI shows per-turn latency, model calls, tool calls and tokens in the status line — the
-fastest read without touching the file.
+The UI shows per-turn latency, model calls, tool calls and tokens in the status line, which is
+the quickest view without opening the file.
 
 ---
 
@@ -823,49 +594,41 @@ fastest read without touching the file.
 
 ### `RuntimeError: CLAUDE_PLATFORM=api needs ANTHROPIC_API_KEY in the environment`
 Raised at client construction, before any request. Locally, `.env` was not loaded or the
-variable was not exported. Deployed, the `ANTHROPIC_API_KEY` secret reference did not
-resolve — on ECS check the ARN and that the **execution** role (not the task role) has
-`secretsmanager:GetSecretValue` on it; on Cloud Run check the runtime service account holds
-`roles/secretmanager.secretAccessor`. On ECS a secret the execution role cannot read shows up
-as a task that never starts, with `ResourceInitializationError`, rather than as this error.
+variable was not exported. In the deployed service, the `ANTHROPIC_API_KEY` secret reference
+did not resolve; confirm that the runtime service account holds
+`roles/secretmanager.secretAccessor` on the secret.
 
 ### `400 ... You have reached your specified workspace API usage limits`
-The workspace spend cap from phase 2 is exhausted. This is the control working. Raise the
-limit in the Console, or wait for the month to roll over. The in-app guard should normally
-stop the app before this, so seeing it means `SPEND_CAP_USD_MONTH` is unset or higher than
-the workspace cap.
+The workspace spend cap from phase 2 is exhausted. This indicates the control is operating as
+intended. Raise the limit in the Console, or wait for the next monthly period. The
+application's own guard should normally stop requests before this point, so this error
+indicates that `SPEND_CAP_USD_MONTH` is unset or higher than the workspace cap.
 
-### `RuntimeError: Claude Platform on AWS needs ['AWS_REGION', ...]`
-Raised at client construction, before any request. The named variables are unset. Set them
-in the service environment or your shell. This is deliberate — the service refuses to
-start half-configured rather than fail on the first user prompt.
-
-### `403` from the model endpoint
-The request reached Anthropic, so the credentials resolved. Either `ANTHROPIC_AWS_WORKSPACE_ID`
-is wrong, or the task role is missing a Claude Platform on AWS IAM action. Check the
-workspace ID first — it is the more common cause.
+### `401 authentication_error`
+The key has expired, been disabled, or been deleted. Rotate it (§3.6).
 
 ### `PolicyViolation: <worker> binds tools not declared in policies.yaml: [...]`
-Raised at worker construction, so the app will not start. Someone added a `@tool` to a
-worker's tool list without adding it to `policies.yaml`. Add it under that worker's
-`allowed_tools`, choosing the tier deliberately. **Do not** widen the tier to make an error
-go away — if the tool changes anything, it belongs in `action_allowed` + `requires_approval`.
+Raised at worker construction, so the application will not start. A `@tool` was added to a
+worker's tool list without being declared in `policies.yaml`. Add it under that worker's
+`allowed_tools`, choosing the tier deliberately. **Do not** widen the tier to suppress the
+error — if the tool changes anything, it belongs in `action_allowed` + `requires_approval`.
 
-### A tool returns "Policy Violation" inside the conversation
-Different from the above: the gate worked. The model asked for a tool the worker is not
-granted, or the environment blocks it (`AGENT_ENV=prod` blocks `list_evidence_files`). The
-worker receives the message and can self-correct. Only act if it repeats — that means the
-worker's prompt and its allowlist disagree.
+### A tool returns "Policy Violation" within the conversation
+Unlike the preceding case, this indicates that the gate operated correctly. The model
+requested a tool the worker is not granted, or the environment blocks it (`AGENT_ENV=prod`
+blocks `list_evidence_files`). The worker receives the message and can self-correct. Action is
+required only if it recurs, which indicates that the worker's prompt and its allowlist are
+inconsistent.
 
 ### "Human approval required before create_jira_ticket"
-Working as designed. `create_jira_ticket` is `action_allowed` and gated. To let it run,
-pass the approval in the run config:
+Working as designed. `create_jira_ticket` is `action_allowed` and gated. To permit it, pass the
+approval in the run configuration:
 
 ```python
 config={"configurable": {"thread_id": tid, "approved_tools": {"create_jira_ticket": True}}}
 ```
 
-Never remove the tool from `requires_approval` to unblock a demo.
+Never remove the tool from `requires_approval` to unblock a demonstration.
 
 ### Retrieval returns nothing, or answers cite no control IDs
 The vector store is empty or was built from an incomplete corpus. Check the sources, then
@@ -876,24 +639,24 @@ python data/fetch_frameworks.py --verify
 rm -rf data/frameworks_chroma_v2.db      # forces a rebuild on next use
 ```
 
-A digest mismatch is not necessarily an error — publishers issue revisions. Re-run
+A digest mismatch is not necessarily an error, as publishers issue revisions. Re-run
 `tests/test_corpus_and_retrieval.py` after replacing a document, because chunk counts are
 pinned.
 
-### `GraphRecursionError` / turn stops early
-The turn hit the 12-call cap. Usually the supervisor is bouncing between two workers.
-Inspect the `route` spans for that `thread_id` and read the `reason` field — it records why
-each hop was chosen. Fix the supervisor prompt; raising the cap treats the symptom and
-raises the cost ceiling.
+### `GraphRecursionError` / turn ends early
+The turn reached the 12-call cap. Typically, the supervisor is alternating between two
+workers. Inspect the `route` spans for that `thread_id` and read the `reason` field, which
+records why each hop was chosen. Correct the supervisor prompt; raising the cap addresses only
+the symptom and raises the cost ceiling.
 
-### `pytest` collects nothing / aborts
+### `pytest` collects nothing or aborts
 `test_harness.py` and `test_validator_tools.py` are script-style and call `sys.exit()` at
-import. `pyproject.toml` ignores them; run them directly. Tracked as **OI-08**.
+import. `pyproject.toml` excludes them; run them directly. Tracked as **OI-08**.
 
-### Container is slow on first request after idle
-Cold start, ~20–40 s for this image. Raise `minTaskCount` / `--min-instances` to 1 to keep one
-warm. On Cloud Run that is the thing you traded away for ~$0 a month, so decide which you
-want rather than treating it as a fault; `--cpu-boost` shortens it either way.
+### Slow first request after a period of inactivity
+Cold start, ~20–40 s for this image. Setting `--min-instances 1` keeps one instance running.
+The cold start is the accepted trade-off for near-zero monthly cost, so this is a
+configuration decision rather than a fault; `--cpu-boost` shortens it in either case.
 
 ---
 
@@ -901,49 +664,56 @@ want rather than treating it as a fault; `--cpu-boost` shortens it either way.
 
 ### Public endpoint abuse
 
-Symptoms: a spend spike, or many `route` spans from threads you did not create.
+Symptoms: a spend spike, or many `route` spans from unrecognised threads.
 
-1. **Stop the bleeding.** Rotate `APP_PASSCODE` in the service environment and redeploy —
-   this invalidates every visitor session. If spend is still climbing, scale to zero
-   (`--scaling-target '{"minTaskCount":0,"maxTaskCount":0}'` / `--max-instances 0`), which
-   stops serving without tearing down the deployment.
-2. **Measure it.** Sum `output_tokens` across `model` spans grouped by `thread_id`:
+1. **Contain.** If the endpoint is passcode-gated, rotate `APP_PASSCODE` (add a new secret
+   version and restart the service), which invalidates every visitor session. If the endpoint
+   is public, or spend continues to rise, withdraw public access without tearing down the
+   service:
+   ```bash
+   gcloud run services remove-iam-policy-binding "$SERVICE" --region "$GCP_REGION" \
+     --member=allUsers --role=roles/run.invoker
+   ```
+2. **Quantify.** Sum `output_tokens` across `model` spans grouped by `thread_id`:
    ```bash
    jq -s 'group_by(.thread_id)[]|{thread:.[0].thread_id, out:(map(.output_tokens//0)|add)}' \
      data/audit/trace.jsonl
    ```
-3. **Reduce the ceiling.** `CLAUDE_MODEL=claude-sonnet-5`, `CLAUDE_EFFORT=low`, and
-   `maxTaskCount` / `--max-instances` 1.
-4. If abuse persists, put AWS WAF in front with a rate-based rule, or take the link private
-   and share it only on request.
+3. **Reduce exposure.** Set `CLAUDE_MODEL=claude-sonnet-5`, `CLAUDE_EFFORT=low` and
+   `--max-instances 1`.
+4. If abuse persists, restore the passcode gate (remove `APP_PUBLIC`) before restoring public
+   access, or share the link only on request.
 
 ### Runaway cost
 1. Check spend: sum `output_tokens` across `model` spans for recent threads.
-2. Set `maxTaskCount` / `--max-instances` to 1 and `CLAUDE_MODEL=claude-sonnet-5`,
-   `CLAUDE_EFFORT=low`; redeploy.
-3. If it continues, scale to zero. The service stays deployed and stops spending. The `recursion_limit` bounds a single turn, not a
+2. Set `--max-instances 1`, `CLAUDE_MODEL=claude-sonnet-5` and `CLAUDE_EFFORT=low`; redeploy.
+3. If spend continues, withdraw public access as in the preceding procedure. The service
+   remains deployed and stops incurring charges. `recursion_limit` bounds a single turn, not a
    user issuing many turns.
 
 ### A credential reached the repository or a prompt
 1. Rotate the credential first. Assume disclosure.
 2. Remove it from history (`git filter-repo`) and force-push; a revert leaves it in history.
-3. Check `data/audit/trace.jsonl` for `tool` spans whose `args` contain it.
+3. Check the audit trail for `tool` spans whose `args` contain it.
 4. `sanitize_args` refuses credential-shaped arguments — if one passed, widen the patterns
    in `agents/harness.py` and add a regression test.
 
-### Bad deploy
-Redeploy the previous image tag. Cloud Run keeps revisions and can roll back directly
-(`gcloud run services update-traffic "$SERVICE" --to-revisions=PREVIOUS=100`); Express Mode
-uses canary deployments with 5XX rollback alarms, so a bad image may roll itself back — check
-`aws ecs describe-express-gateway-service` before pushing a fix on top of one. Either way the
-SQLite checkpointer lives on the container filesystem, so conversation history does not
-survive a redeploy — expected, and noted in DEPLOY.md.
+### Defective deployment
+Cloud Run retains previous revisions. List them and route all traffic to the last good one:
+
+```bash
+gcloud run revisions list --service "$SERVICE" --region "$GCP_REGION"
+gcloud run services update-traffic "$SERVICE" --region "$GCP_REGION" --to-revisions=REVISION_NAME=100
+```
+
+The SQLite checkpointer resides on the container filesystem, so conversation history does not
+survive a redeployment; this is expected and documented in DEPLOY.md.
 
 ### Suspected prompt injection via evidence
-Evidence files are read as data, and every verdict comes from Python, not the model — so an
-injected instruction cannot change a PASS/FAIL. It *can* change the narrative. Compare the
-worker's prose against the `tool` spans for that thread; the spans are authoritative.
-Adversarial eval coverage is **OI-02**.
+Evidence files are read as data, and every verdict comes from Python, not the model, so an
+injected instruction cannot change a PASS/FAIL. It *can*, however, alter the narrative.
+Compare the worker's prose against the `tool` spans for that thread; the spans are
+authoritative. Adversarial eval coverage is **OI-02**.
 
 ---
 
@@ -954,7 +724,7 @@ Adversarial eval coverage is **OI-02**.
 | Prompt or worker logic | Tests pass; eval case updated if behaviour changed |
 | New tool | Declared in `policies.yaml` with a deliberate tier; eval case added |
 | Raising a worker's tier | Explicit review — this is the control the project demonstrates |
-| Dependency bump | Re-pin `requirements.txt`; full suite re-run |
-| Policy change | Review `policies.yaml` diff as a control change, not a config tweak |
+| Dependency update | Re-pin `requirements.txt`; full suite re-run |
+| Policy change | Review the `policies.yaml` diff as a control change, not a configuration adjustment |
 
-House rules: [CONTRIBUTING.md](CONTRIBUTING.md). Disclosure: [SECURITY.md](SECURITY.md).
+Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md). Disclosure: [SECURITY.md](SECURITY.md).
