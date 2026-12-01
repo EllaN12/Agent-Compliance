@@ -17,7 +17,7 @@ why_multi_agent_not_skills:                                                     
   - check-and-balance: the writer cannot validate; the validator cannot draft tickets
 model:
   id: claude-sonnet-5
-  platform: first-party Claude API on a spend-capped workspace (CLAUDE_PLATFORM=aws also supported)
+  platform: first-party Claude API on a spend-capped workspace
   thinking: adaptive
   effort: {supervisor: low, workers: medium}
 workers:

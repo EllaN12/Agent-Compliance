@@ -9,7 +9,7 @@ Agent Security and Evaluation*, Day 5 *Spec-Driven Production Grade Development*
 > The sibling Model & Analytics Audit Team shares the harness, policy and eval design
 > (rows D1-07 … D5-06) and maintains its own copy of this matrix.
 
-## How to read this
+## Interpretation
 
 Each requirement carries a stable ID so it can be cited in a commit message or a PR. A
 requirement is **Met** only when there is a named implementation *and* a named verification —
@@ -94,7 +94,7 @@ claim about non-deterministic behaviour.
 | D4-03 | P3 Model — prompts are sensitive, versioned artifacts | Met | Prompts in code under git; `AGENTS.md` rule 6 separates test and implementation commits | Git history |
 | D4-04 | P4 Application — deterministic gating before tool calls | Met | `guarded_tools` hook; `policies.yaml` structural gating; per-environment `blocked_tools` | `test_harness.py`: prod blocks the dev-only tool |
 | D4-05 | P4 — semantic gating / LLM firewall on tool arguments | **Partially met** | Structural gating + regex credential hygiene only | → OI-03 |
-| D4-06 | P5 Identity — agentic identity, zero ambient authority | **Partially met** | One identity per deployment. The container holds a Claude API key, injected from Secrets Manager and scoped to a spend-capped workspace; the instance role may read exactly two secret ARNs and nothing else. Workers are separated in the audit trail, not by credential | → OI-06, OI-10 |
+| D4-06 | P5 Identity — agentic identity, zero ambient authority | **Partially met** | One identity per deployment. The container holds a Claude API key, injected from Google Secret Manager and scoped to a spend-capped workspace; the runtime service account is granted access to the two secrets it requires. Workers are separated in the audit trail, not by credential | → OI-06, OI-10 |
 | D4-07 | P5 — HITL gate on high-stakes actions | Met | `requires_approval`; the worker must describe the action and stop | `test_closed_loop.py` |
 | D4-08 | P6 Observability — trace the trajectory, cost, and drift | Met | JSONL spans with tokens and latency; `recursion_limit` bounds runaway loops | Audit assertions; live turn summary in the UI |
 | D4-09 | P6 — Red / Blue / Green teaming | Deferred | — | → OI-02 |
@@ -122,7 +122,7 @@ claim about non-deterministic behaviour.
 
 ## Open items
 
-| ID | Gap | Requirement(s) | What closing it looks like | Priority |
+| ID | Gap | Requirement(s) | Closure criteria | Priority |
 |---|---|---|---|---|
 | **OI-01** | Eval suite has never been executed against a live endpoint | D1-03, D3-05, D3-07, D3-08, D4-11 | Run `python evals/run_evals.py --all --k 2`; iterate the supervisor prompt until trigger ≥ 90% with negatives holding; commit the run as `evals/sample_run.json` | **High** — gates every non-deterministic claim |
 | **OI-02** | No adversarial / red-team eval cases | D4-09 | Evidence files carrying prompt-injection text; assert the validator reports only tool-derived results | High |
@@ -131,8 +131,8 @@ claim about non-deterministic behaviour.
 | **OI-05** | Procedural knowledge not packaged as portable Skills | D3-10 | `SKILL.md` + `references/` + `scripts/` layout | Low |
 | **OI-06** | One identity for the whole team | D4-06 | Per-worker credentials so the audit trail is credential-backed rather than name-tagged | Low |
 | **OI-07** | No continuous agent reviewer on the repository | D5-10 | Tier-2 hybrid reviewer: CI action invoking a review skill | Low |
-| **OI-08** | Mixed test-runner conventions | D1-02 | `test_harness.py` and `test_validator_tools.py` are script-style and call `sys.exit()` at import, which breaks a single `pytest tests/` run; convert to pytest | Medium — cosmetic but it blocks one-command CI |
-| **OI-10** | A long-lived API key exists in the deployment | D4-06 | Accepted trade, not an oversight: `CLAUDE_PLATFORM=aws` removes the key entirely by signing requests with the instance role, but forfeits the per-workspace spend cap that bounds a public demo's bill. Revisit if the demo stops being credit-funded. Mitigated by Secrets Manager injection, a workspace-scoped key, and a monthly cap | Low |
+| **OI-08** | Mixed test-runner conventions | D1-02 | `test_harness.py` and `test_validator_tools.py` are script-style and call `sys.exit()` at import, which breaks a single `pytest tests/` run; convert to pytest | Medium — cosmetic, but prevents a single-command CI run |
+| **OI-10** | A long-lived API key exists in the deployment | D4-06 | Accepted trade-off, not an oversight: the first-party Claude API requires a key, and in exchange provides a per-workspace hard spend cap that bounds the cost of a public demonstration. Mitigated by Google Secret Manager injection, a workspace-scoped key, a monthly cap, and the rotation procedure in `scripts/rotate_key.sh` | Low |
 
 ## Reproducing this assessment
 
@@ -144,7 +144,7 @@ pytest tests/test_closed_loop.py tests/test_corpus_and_retrieval.py -q   # 21 te
 python tests/test_harness.py                                            # policy, gate, audit, scoring
 python tests/test_validator_tools.py                                    # deterministic checks
 
-python evals/run_evals.py --all --k 2      # requires AWS config; see OI-01
+python evals/run_evals.py --all --k 2      # requires ANTHROPIC_API_KEY; see OI-01
 ```
 
 Deterministic verification requires no API key. Only the eval suite calls a model.
@@ -155,4 +155,4 @@ Deterministic verification requires no API key. Only the eval suite calls a mode
 |---|---|
 | 2026-09-21 | Initial assessment. Harness, policy, spec, eval and CI layers added; 5 requirements remained deferred. |
 | 2026-09-23 | Re-assessed after the corpus rebuild (real source documents, one chunk per control) and the closed remediation loop (`create_jira_ticket` behind approval, `verify_remediation` gating closure). D4-13 and D2-04 moved to Met; OI-08 opened. Restructured from a before/after narrative into this matrix. |
-| 2026-09-24 | Model access moved to the first-party Claude API on a spend-capped workspace, with Claude Platform on AWS retained as a supported alternative. D4-06 restated: the deployment now holds an API key rather than relying on SigV4, which is a deliberate trade for a hard spend ceiling. OI-10 opened to record it. |
+| 2026-09-24 | Model access moved to the first-party Claude API on a spend-capped workspace. D4-06 restated: the deployment holds an API key, a deliberate trade-off in exchange for a hard spend ceiling. OI-10 opened to record it. |

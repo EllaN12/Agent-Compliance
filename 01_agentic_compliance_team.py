@@ -1,7 +1,7 @@
 # AGENTIC COMPLIANCE TEAM - walkthrough script
 #
 # Run from this directory:  python 01_agentic_compliance_team.py
-# Requires AWS_REGION + ANTHROPIC_AWS_WORKSPACE_ID (env or ../../credentials.yml) and AWS credentials.
+# Requires ANTHROPIC_API_KEY in the environment (or .env), scoped to a spend-capped Claude workspace.
 
 # * BUILD THE TEAM (in-memory checkpointer keeps the walkthrough self-contained)
 from langgraph.checkpoint.memory import InMemorySaver

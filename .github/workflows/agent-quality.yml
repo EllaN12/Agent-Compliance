@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       run_evals:
-        description: "Run LLM evals (needs AWS OIDC secrets)"
+        description: "Run LLM evals (needs the ANTHROPIC_API_KEY repository secret)"
         default: "false"
 
 jobs:
@@ -62,7 +62,6 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: read
     steps:
       - uses: actions/checkout@v4
@@ -70,14 +69,12 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install -r requirements.txt
       - run: python data/build_findings_db.py && python data/build_remediated_evidence.py
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION }}
       - name: Routing + trajectory evals, pass^2
+        # Use a key scoped to the spend-capped Claude workspace, so an eval run is bounded by
+        # the same hard ceiling as the deployed service.
         env:
-          AWS_REGION: ${{ secrets.AWS_REGION }}
-          ANTHROPIC_AWS_WORKSPACE_ID: ${{ secrets.ANTHROPIC_AWS_WORKSPACE_ID }}
+          CLAUDE_PLATFORM: api
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python evals/run_evals.py --routing --trajectory --k 2
       - uses: actions/upload-artifact@v4
         if: always()

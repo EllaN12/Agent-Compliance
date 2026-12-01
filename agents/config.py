@@ -1,4 +1,4 @@
-# Shared configuration: paths and the LLM factory (Claude on AWS).
+# Shared configuration: paths and the LLM factory (first-party Claude API).
 
 import hashlib
 import os

@@ -86,7 +86,14 @@ def make_llm(credentials_path: Path, effort: str | None = None, model: str = MOD
         model_kwargs={"cache_control": {"type": "ephemeral"}} if PROMPT_CACHE else {},
     )
     if PLATFORM == "api":
-        key = os.environ.get("ANTHROPIC_API_KEY", "")
+        # Stripped before use. A key pasted from the Console often carries a leading space,
+        # and a space makes the x-api-key header value illegal - so httpx fails at the
+        # transport layer and the SDK reports APIConnectionError("Connection error."). That
+        # reads as a network fault, not a bad key, and it cost a live outage to work out.
+        # Strip first, then check the shape, so neither failure can present as the other.
+        key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        if key != os.environ.get("ANTHROPIC_API_KEY", ""):
+            os.environ["ANTHROPIC_API_KEY"] = key   # the SDK reads it again on its own
         if not key:
             raise RuntimeError(
                 "CLAUDE_PLATFORM=api needs ANTHROPIC_API_KEY in the environment. Use a key "
@@ -96,11 +103,12 @@ def make_llm(credentials_path: Path, effort: str | None = None, model: str = MOD
         # the Console rather than its value, or an unedited template line - passes a
         # non-empty test and then fails as a 401 on the first question, which reads as a
         # broken app rather than a mis-set variable. Fail here, where the message can say so.
-        if not key.startswith("sk-ant-"):
+        if not key.startswith("sk-ant-") or not all(32 <= ord(c) <= 126 for c in key):
             raise RuntimeError(
                 f"ANTHROPIC_API_KEY does not look like an Anthropic key: {len(key)} characters "
-                f"beginning {key[:4]!r}. A key starts 'sk-ant-'. This is usually a placeholder "
-                "left in .env, or the key's name copied from the Console instead of its value."
+                f"beginning {key[:4]!r}. A key starts 'sk-ant-' and is printable ASCII. This is "
+                "usually a placeholder left in .env, the key's name copied from the Console "
+                "instead of its value, or stray characters picked up by a paste."
             )
         return ChatAnthropic(**params)
     if PLATFORM != "aws":

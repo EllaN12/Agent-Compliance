@@ -9,7 +9,6 @@
 from collections import Counter
 from pathlib import Path
 
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import BaseMessage
 from langchain_core.output_parsers import StrOutputParser
@@ -114,12 +113,18 @@ def retrieve(store, query: str) -> list[Document]:
     return picked
 
 
-def get_vectorstore(persist_directory: Path = VECTORSTORE_DIR) -> Chroma:
+def get_vectorstore(persist_directory: Path = VECTORSTORE_DIR):
     """Connect to the Chroma store, building it on first use.
 
     Chunks are sized to the embedder's 256-word-piece window by agents/corpus.py, so
     nothing is silently truncated out of the index.
     """
+    # Imported here rather than at module scope. langchain_chroma pulls in chromadb and
+    # onnxruntime, which is the single heaviest import in this process, and team.py imports
+    # this module at startup to build the worker. Deferring it means a visitor who never asks
+    # a framework question never pays for it.
+    from langchain_chroma import Chroma
+
     store = Chroma(
         embedding_function=None,  # Chroma default local embedder - see note above
         persist_directory=str(persist_directory),
@@ -143,7 +148,7 @@ def create_controls_framework_expert(llm, k: int = 6):
     """
     store = None  # built lazily on first call so the team constructs offline
 
-    def get_store() -> Chroma:
+    def get_store():
         nonlocal store
         if store is None:
             store = get_vectorstore()

@@ -6,7 +6,7 @@
 #   python evals/run_evals.py --all --k 3          everything, pass^3 (success on every one of 3 runs)
 #   python evals/run_evals.py --report evals/last_run.json
 #
-# Requires the LLM (AWS config). tests/ cover the deterministic parts without it.
+# Requires the LLM (ANTHROPIC_API_KEY). tests/ cover the deterministic parts without it.
 
 import argparse
 import json
