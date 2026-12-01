@@ -10,6 +10,7 @@ append semantics. Hence one file per process, and reads that merge them.
 import importlib
 import json
 import os
+from datetime import UTC
 
 import pytest
 
@@ -57,7 +58,7 @@ def test_a_read_sees_every_shard(audit_dir):
 
 def test_shards_merge_in_timestamp_order(audit_dir):
     """tool_trajectory feeds the trajectory evals and ui_stream slices a turn by ts."""
-    a, b = make("one"), make("two")
+    a, _b = make("one"), make("two")
     (audit_dir / "trace-one.jsonl").write_text(
         json.dumps({"ts": "2026-10-01T10:00:02", "span": "tool", "tool": "second",
                     "thread_id": "t", "worker": "w"}) + "\n")
@@ -80,10 +81,10 @@ def test_a_half_written_line_does_not_lose_the_rest(audit_dir):
 def test_spend_adds_up_across_shards(audit_dir):
     import agents.budget as budget
     importlib.reload(budget)
-    from datetime import datetime, timezone
+    from datetime import datetime
     a, b = make("one"), make("two")
     for log in (a, b):
         log.write({"span": "model", "thread_id": "t", "worker": "w",
                    "input_tokens": 1_000_000, "output_tokens": 0})
-    since = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     assert budget.spend_since(a, since, "claude-sonnet-5") == pytest.approx(4.00)  # 2 x $2.00

@@ -12,10 +12,11 @@ costs nothing and cannot fail on a spend cap.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from langchain_core.messages import AIMessage, HumanMessage
 
 from agents.harness import text_of
-from langchain_core.messages import AIMessage, HumanMessage
 
 
 def _fmt_args(args: dict) -> str:
@@ -95,7 +96,7 @@ def evidence_table_md(rows: list[dict]) -> list[str]:
 def build_workpaper(title: str, thread_id: str, messages: list, audit, *,
                     model: str, effort: str, env: str) -> str:
     """Render one engagement as Markdown: header, conversation, evidence log."""
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     spans = audit.read(thread_id)
     tools = [s for s in spans if s.get("span") == "tool"]
     model_calls = [s for s in spans if s.get("span") == "model"]
@@ -105,8 +106,8 @@ def build_workpaper(title: str, thread_id: str, messages: list, audit, *,
     out = [
         f"# {title} — workpaper",
         "",
-        f"| | |",
-        f"|---|---|",
+        "| | |",
+        "|---|---|",
         f"| Engagement | `{thread_id}` |",
         f"| Generated | {now} |",
         f"| Model | `{model}`, effort `{effort}` |",
@@ -158,7 +159,7 @@ def build_workpaper(title: str, thread_id: str, messages: list, audit, *,
 
 
 def workpaper_filename(prefix: str, thread_id: str) -> str:
-    return f"{prefix}-{thread_id}-{datetime.now(timezone.utc):%Y%m%d-%H%M}.md"
+    return f"{prefix}-{thread_id}-{datetime.now(UTC):%Y%m%d-%H%M}.md"
 
 
 def trail_export(thread_id: str, audit) -> str:

@@ -3,11 +3,10 @@
 # Run from this directory:  python 01_agentic_compliance_team.py
 # Requires ANTHROPIC_API_KEY in the environment (or .env), scoped to a spend-capped Claude workspace.
 
-from team import create_team, get_sqlite_checkpointer, run
-
 # * BUILD THE TEAM (in-memory checkpointer keeps the walkthrough self-contained)
-
 from langgraph.checkpoint.memory import InMemorySaver
+
+from team import create_team, run
 
 app = create_team(checkpointer=InMemorySaver())
 

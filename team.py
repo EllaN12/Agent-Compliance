@@ -6,7 +6,8 @@
 
 import operator
 import sqlite3
-from typing import Annotated, Sequence, TypedDict
+from collections.abc import Sequence
+from typing import Annotated, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
@@ -21,7 +22,6 @@ from agents.controls_framework_expert import create_controls_framework_expert
 from agents.harness import AuditLog, Policy, text_of, thread_id_of
 from agents.remediation_writer import create_remediation_writer
 from agents.supervisor import SUBAGENT_NAMES, create_supervisor_agent
-
 
 # * GRAPH STATE
 

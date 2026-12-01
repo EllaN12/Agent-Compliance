@@ -36,7 +36,7 @@ def match_trajectory(expected: list[ExpectedCall], actual: list[dict], mode: Tra
     if mode == "EXACT":
         if len(expected) != len(actual):
             return False, f"expected {len(expected)} calls, got {len(actual)}: {[a['tool'] for a in actual]}"
-        for i, (e, a) in enumerate(zip(expected, actual)):
+        for i, (e, a) in enumerate(zip(expected, actual, strict=True)):
             if not e.matches(a):
                 return False, f"position {i}: expected {e.tool}{e.args_contains or ''}, got {a['tool']}{a.get('args') or ''}"
         return True, "exact match"

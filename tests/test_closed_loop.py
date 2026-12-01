@@ -7,13 +7,11 @@ These are tests, not evals: every assertion here is deterministic.
 """
 import json
 
-import pytest
 from langchain_core.messages import AIMessage
 
 from agents.control_validator import verify_remediation
 from agents.harness import AuditLog, Policy, create_tool_worker
-from agents.remediation_writer import TICKETS_PATH, create_jira_ticket
-
+from agents.remediation_writer import create_jira_ticket
 
 # --------------------------------------------------------------- verify_remediation
 
