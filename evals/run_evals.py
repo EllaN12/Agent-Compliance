@@ -23,8 +23,14 @@ from agents.config import get_llm  # noqa: E402
 from agents.harness import AuditLog  # noqa: E402
 from agents.supervisor import create_supervisor_agent  # noqa: E402
 from evals.trajectory import (  # noqa: E402
-    ExpectedCall, build_judge_prompts, judge_score, match_trajectory, parse_judge,
-    pass_at_k, rubric_keyword_score, trigger_score,
+    ExpectedCall,
+    build_judge_prompts,
+    judge_score,
+    match_trajectory,
+    parse_judge,
+    pass_at_k,
+    rubric_keyword_score,
+    trigger_score,
 )
 from team import create_team  # noqa: E402
 
@@ -50,7 +56,7 @@ def eval_routing(cases: list[dict], llm) -> dict:
         rows.append({"case_id": c["case_id"], "routed": route.next, "ok": ok, "reason": route.reason})
         print(f"{'ok ' if ok else 'BAD'} routing {c['case_id']:32s} -> {route.next}")
     return {"rows": rows, "trigger": trigger_score(results),
-            "negatives_ok": all(r["ok"] for r, c in zip(rows, cases) if c.get("negative"))}
+            "negatives_ok": all(r["ok"] for r, c in zip(rows, cases, strict=True) if c.get("negative"))}
 
 
 def run_case(app, audit: AuditLog, c: dict) -> tuple[str, list[dict], str]:

@@ -6,7 +6,7 @@
 # harness blocks until a human approves it.
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from langchain_core.tools import tool
@@ -69,7 +69,7 @@ def create_jira_ticket(title: str, affected_system: str, owner: str, severity: s
     key = f"COMP-{existing + 1001}"
     record = {
         "ticket_key": key,
-        "filed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "filed_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "title": title,
         "affected_system": affected_system,
         "owner": owner,
