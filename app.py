@@ -11,12 +11,10 @@ from dotenv import load_dotenv
 # Variables already exported in the shell take precedence over .env.
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-import plotly.io as pio
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 
 from agents.config import DEFAULT_EFFORT, MODEL
-from agents.controls_framework_expert import get_vectorstore
 from agents.budget import check_budget
 from agents.harness import AuditLog
 from team import create_team, get_sqlite_checkpointer
@@ -58,11 +56,17 @@ EXAMPLES = [
 ]
 
 
-@st.cache_resource(show_spinner="Warming up the team (models, policy, vector store, checkpointer)...")
+@st.cache_resource(show_spinner="Warming up the team (models, policy, checkpointer)...")
 def get_app():
-    # Built once per container. The Chroma store is built here too, so the first RAG
-    # question does not pay the embedding cost while the user waits.
-    get_vectorstore()
+    """Built once per container.
+
+    The vector store is deliberately NOT opened here. It used to be, so that the first RAG
+    question would not pay for it - but that charged the cost to every visitor instead of to
+    the one who needs it. Opening it loads the ONNX embedder and the index, and most arrivals
+    either read the page or press a check button, neither of which touches the corpus. It is
+    built into the image already, so first use is an open, not an embed, and
+    Controls_Framework_Expert opens it lazily on its first question.
+    """
     audit = AuditLog()
     return create_team(checkpointer=get_sqlite_checkpointer(), audit=audit), audit
 
@@ -96,7 +100,16 @@ with st.sidebar:
         st.session_state.pop(LAST_TURN, None)   # a fresh thread starts on a blank screen
         st.rerun()   # note: turns_used is intentionally preserved
     st.caption(f"model `{MODEL}` · workers effort `{DEFAULT_EFFORT}` · supervisor `low` · prompt caching on")
-    budget = check_budget(audit, MODEL, turns_this_session=st.session_state["turns_used"])
+    # Cached for a few seconds. check_budget reads the audit trail back to compute spend,
+    # and on Cloud Run that trail is a mounted bucket - so without this, every widget click
+    # (a checkbox, opening a dropdown) pays a GCS round trip before the page can redraw.
+    # A few seconds of staleness cannot matter: the figure only moves when a turn runs, and
+    # a turn ends with a rerun that falls outside the window anyway.
+    @st.cache_data(ttl=5, show_spinner=False)
+    def _budget(turns: int, _model: str):
+        return check_budget(audit, _model, turns_this_session=turns)
+
+    budget = _budget(st.session_state["turns_used"], MODEL)
     if budget.cap_month:
         st.progress(min(budget.month_spend / budget.cap_month, 1.0),
                     text=f"demo budget: ${budget.month_spend:.2f} of ${budget.cap_month:.2f} this month")
@@ -218,6 +231,10 @@ with chat_col:
 
     last = st.session_state.get(LAST_TURN) or {}
     if last.get("chart_json"):
+        # Imported here, not at module scope: plotly costs real time to import and only a
+        # Compliance_Posture_Analyst answer produces a chart.
+        import plotly.io as pio
+
         chart_slot.plotly_chart(pio.from_json(last["chart_json"]), width="stretch")
 
     asked = sum(1 for m in history if isinstance(m, HumanMessage))
