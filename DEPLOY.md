@@ -1,7 +1,7 @@
 # Deployment
 
 The service is deployed as a container on **Google Cloud Run**. The model is reached through
-the **first-party Claude API**, and the API key and passcode are held in **Google Secret
+the **first-party Claude API**, and the API key is held in **Google Secret
 Manager**. Step-by-step provisioning is set out in [RUNBOOK.md](RUNBOOK.md) §2; this document
 records the design decisions and the configuration that the deployment depends on.
 
@@ -75,7 +75,6 @@ an arm64 image fails to start with an exec format error.
 gcloud services enable run.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com
 
 printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
-printf '%s' "$APP_PASSCODE"      | gcloud secrets create app-passcode      --data-file=-
 
 gcloud run deploy agentic-compliance-team \
   --image "$IMAGE" --region "$GCP_REGION" --port 8501 \
@@ -83,8 +82,8 @@ gcloud run deploy agentic-compliance-team \
   --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
   --session-affinity \
   --allow-unauthenticated \
-  --set-env-vars AGENT_ENV=prod,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
-  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest,APP_PASSCODE=app-passcode:latest
+  --set-env-vars AGENT_ENV=prod,APP_PUBLIC=1,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
+  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
 ```
 
 Four of these flags are required specifically for Streamlit or for cost control:
@@ -113,8 +112,10 @@ they do not appear in the service configuration.
 | `AGENT_ENV=prod` with `APP_PUBLIC=1` | Served without a passcode, as an explicit decision. This is the configuration of the current demonstration environment |
 | `AGENT_ENV=prod` with neither | The application refuses to serve |
 
-When the endpoint is served without a passcode, the Claude Console workspace spend limit is
-the only hard ceiling on cost.
+The deployment runs with `APP_PUBLIC=1` and no passcode. The Claude Console workspace spend
+limit is therefore the only hard ceiling on cost; set it before deploying. To gate the
+endpoint again, create an `app-passcode` secret, attach it with
+`--update-secrets APP_PASSCODE=app-passcode:latest` and remove `APP_PUBLIC`.
 
 ### Durable audit trail
 

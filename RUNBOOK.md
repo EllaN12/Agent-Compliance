@@ -256,25 +256,23 @@ with describe access, and must never be included in the image.
 
 ```bash
 printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
-
-export APP_PASSCODE=$(python -c "import secrets; print(secrets.token_urlsafe(12))")
-printf '%s' "$APP_PASSCODE" | gcloud secrets create app-passcode --data-file=-
-echo "passcode: $APP_PASSCODE"
 ```
 
+The deployment is served without a passcode (`APP_PUBLIC=1`, phase 10); spend is bounded by
+the Claude Console workspace limit (11c). No passcode secret is created.
+
 Cloud Run resolves secrets using the service's runtime service account. Grant it access to
-the two secrets explicitly:
+the secret explicitly:
 
 ```bash
 export RUNTIME_SA=$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com
-for s in anthropic-api-key app-passcode; do
+for s in anthropic-api-key; do
   gcloud secrets add-iam-policy-binding $s \
     --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor
 done
 ```
 
-> **Checkpoint:** `gcloud secrets list` shows both secrets, and the passcode has been
-> recorded in a secure location.
+> **Checkpoint:** `gcloud secrets list` shows `anthropic-api-key`.
 
 ---
 
@@ -327,8 +325,8 @@ gcloud run deploy "$SERVICE" \
   --cpu 1 --memory 2Gi --cpu-boost --execution-environment gen2 \
   --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
   --session-affinity --allow-unauthenticated \
-  --set-env-vars AGENT_ENV=prod,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
-  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest,APP_PASSCODE=app-passcode:latest
+  --set-env-vars AGENT_ENV=prod,APP_PUBLIC=1,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
+  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
 
 gcloud run services describe "$SERVICE" --region "$GCP_REGION" --format='value(status.url)'
 ```
@@ -340,9 +338,11 @@ Settings with material consequences:
 
 - **`AGENT_ENV=prod`** activates the production `blocked_tools` in `policies.yaml` *and* makes
   the passcode gate fail closed. Without it the application serves ungated.
+- **`APP_PUBLIC=1`** serves the endpoint without a passcode, as a deliberate decision. The
+  hard spend ceiling is the Claude Console workspace limit (11c), not the application.
 - **`--max-instances 2`** bounds cost: each instance can incur Claude API charges.
-- **Secrets by reference, not value.** `--set-secrets`, never `--set-env-vars`, for the key
-  and the passcode, so the values never appear in the service configuration.
+- **Secrets by reference, not value.** `--set-secrets`, never `--set-env-vars`, for the key,
+  so the value never appears in the service configuration.
 - **`--session-affinity` and `--timeout 3600` are required, not tuning.** Streamlit holds a
   websocket and keeps session state in the server process; without affinity a reconnect can
   reach another instance and lose the visitor's thread, and the default 300 s timeout would
@@ -399,7 +399,7 @@ purpose of the alert is to detect the case in which that expectation proves inco
 
 ### Phase 12 — Post-deployment smoke test
 
-Enter the passcode, if one is configured, and submit the phase 5 question on the deployed URL.
+Submit the phase 5 question on the deployed URL.
 
 > **Checkpoint:** a complete answer with a turn summary, a routing table and an evidence log
 > beneath it. A healthy container demonstrates only that Streamlit has started, not that the
@@ -422,7 +422,7 @@ Cloud Build trigger connected to the repository.
 
 ```bash
 gcloud run services delete "$SERVICE" --region "$GCP_REGION"
-gcloud secrets delete anthropic-api-key && gcloud secrets delete app-passcode
+gcloud secrets delete anthropic-api-key
 gcloud artifacts repositories delete apps --location=$GCP_REGION
 ```
 
@@ -681,8 +681,16 @@ Symptoms: a spend spike, or many `route` spans from unrecognised threads.
    ```
 3. **Reduce exposure.** Set `CLAUDE_MODEL=claude-sonnet-5`, `CLAUDE_EFFORT=low` and
    `--max-instances 1`.
-4. If abuse persists, restore the passcode gate (remove `APP_PUBLIC`) before restoring public
-   access, or share the link only on request.
+4. If abuse persists, restore a passcode gate before restoring public access, or share the
+   link only on request:
+   ```bash
+   printf '%s' "$(python -c 'import secrets; print(secrets.token_urlsafe(12))')" \
+     | gcloud secrets create app-passcode --data-file=-   # or add a version if it exists
+   gcloud secrets add-iam-policy-binding app-passcode \
+     --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor
+   gcloud run services update "$SERVICE" --region "$GCP_REGION" \
+     --remove-env-vars APP_PUBLIC --update-secrets APP_PASSCODE=app-passcode:latest
+   ```
 
 ### Runaway cost
 1. Check spend: sum `output_tokens` across `model` spans for recent threads.
