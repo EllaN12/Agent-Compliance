@@ -15,4 +15,5 @@ plotly==7.1.0
 streamlit==1.64.0
 PyYAML==6.0.3
 python-dotenv==1.2.3
+tokenizers>=0.20,<1
 # System dependency (not pip): poppler-utils, for pdftotext -> agents/corpus.py

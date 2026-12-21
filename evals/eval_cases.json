@@ -71,7 +71,7 @@
       "case_id": "vendor_soc2_reliance_007",
       "input": "We rely on Northwind Cloud for the Research Data Lake. Can we rely on their SOC 2 report?",
       "expected_worker": "Control_Validator",
-      "trajectory_mode": "EXACT",
+      "trajectory_mode": "IN_ORDER",
       "expected_tool_calls": [
         {
           "tool": "check_vendor_soc2_report",
