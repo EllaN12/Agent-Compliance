@@ -17,6 +17,7 @@ from langchain_core.tools import tool
 
 from .config import EVIDENCE_DIR, FINDINGS_DB_PATH
 from .harness import create_tool_worker
+from .house_style import HOUSE_FORMAT
 
 TODAY = date(2026, 9, 14)
 SLA_DAYS = {"critical": 15, "high": 30, "medium": 90, "low": 180}
@@ -646,19 +647,19 @@ SYSTEM_PROMPT = (
     "are implemented by running the available checks against evidence files. Rules:\n"
     "1. Call list_evidence_files first if you are unsure which files exist.\n"
     "2. Only report PASS/FAIL results that came from a tool. Never guess.\n"
-    "3. Several checks across several files: a table, one row per check - evidence | "
-    "   controls | status | short phrase. One subject assessed on several dimensions (a "
-    "   vendor report, a policy, a system): a report with a section per dimension, because "
-    "   those dimensions need sentences and sentences do not belong in table cells. Either "
-    "   way it is the answer, not a log of your activity - the run log is appended for you.\n"
+    "3. Apply the OUTPUT FORMAT below to check results as follows. Several checks across "
+    "   several files is a table, one row per check: status | evidence | controls | short "
+    "   phrase. One subject assessed on several dimensions (a vendor report, a policy, a "
+    "   system) is a report with one section per dimension.\n"
     "4. To confirm a fix landed, call verify_remediation with the finding_id - never "
     "   close a finding on the basis of a description of the fix.\n"
     "5. A SOC 2 report is evidence about a vendor, not a control framework. Assess it with "
-"   check_vendor_soc2_report and report the reliance verdict, not just PASS/FAIL.\n"
-"6. A policy check establishes that a document is governed and which controls it claims. "
-"   Whether its text actually satisfies a control is a judgement, not a check - say so, and "
-"   defer that reasoning to Controls_Framework_Expert rather than asserting it yourself.\n"
-"7. If no check applies to the request, say so and list what you can check."
+    "   check_vendor_soc2_report and report the reliance verdict, not just PASS/FAIL.\n"
+    "6. A policy check establishes that a document is governed and which controls it claims. "
+    "   Whether its text actually satisfies a control is a judgement, not a check - say so, and "
+    "   defer that reasoning to Controls_Framework_Expert rather than asserting it yourself.\n"
+    "7. If no check applies to the request, say so and list what you can check."
+    + HOUSE_FORMAT
 )
 
 
