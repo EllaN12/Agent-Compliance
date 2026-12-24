@@ -1,8 +1,6 @@
-"""The gate's three states, and the distinction that makes the middle one worth having.
+"""The gate: on when a passcode is set, open otherwise, and the same in every environment.
 
-A missing APP_PASSCODE and a deliberately public endpoint look identical from inside the
-process: both are "prod with no passcode". The difference is whether someone chose it.
-APP_PUBLIC is that choice, so a secret that failed to resolve still refuses to serve.
+APP_PUBLIC=1 opens it even when a passcode is set.
 """
 
 import importlib
@@ -42,39 +40,32 @@ def served(at):
     return any(m.value == "SERVED" for m in at.markdown)
 
 
-def test_dev_with_no_passcode_serves():
-    assert served(run())
+ENVIRONMENTS = pytest.mark.parametrize("env", [None, "dev", "prod"])
 
 
-def test_prod_with_a_passcode_shows_the_gate_and_does_not_serve():
-    at = run(AGENT_ENV="prod", APP_PASSCODE="s3cret")
-    assert not served(at)
-    assert any("Access" in m.value for m in at.markdown)
-
-
-def test_prod_with_no_passcode_refuses_rather_than_serving_ungated():
-    """The accident case. A secret that fails to resolve must not look like a decision."""
-    at = run(AGENT_ENV="prod")
-    assert not served(at)
-    assert any("Refusing to serve" in e.value for e in at.error)
-
-
-def test_app_public_serves_ungated_in_prod():
-    """The decision case."""
-    at = run(AGENT_ENV="prod", APP_PUBLIC="1")
+@ENVIRONMENTS
+def test_no_passcode_serves(env):
+    at = run(AGENT_ENV=env)
     assert served(at)
     assert not at.error
 
 
-def test_app_public_overrides_a_passcode_that_is_set():
+@ENVIRONMENTS
+def test_a_passcode_shows_the_gate_and_does_not_serve(env):
+    at = run(AGENT_ENV=env, APP_PASSCODE="s3cret")
+    assert not served(at)
+    assert any("Access" in m.value for m in at.markdown)
+
+
+@ENVIRONMENTS
+def test_app_public_overrides_a_passcode_that_is_set(env):
     """So turning the gate off does not require also deleting the secret - the secret stays
     in the store and the service stops referencing it."""
-    at = run(AGENT_ENV="prod", APP_PASSCODE="s3cret", APP_PUBLIC="1")
-    assert served(at)
+    assert served(run(AGENT_ENV=env, APP_PASSCODE="s3cret", APP_PUBLIC="1"))
 
 
-def test_only_the_exact_string_1_opens_it():
-    """A truthy-looking value must not open a paid endpoint by accident."""
+def test_only_the_exact_string_1_overrides_a_passcode():
+    """A truthy-looking value must not open a gated endpoint by accident."""
     for value in ("0", "true", "yes", "", "TRUE"):
-        at = run(AGENT_ENV="prod", APP_PUBLIC=value)
+        at = run(APP_PASSCODE="s3cret", APP_PUBLIC=value)
         assert not served(at), f"APP_PUBLIC={value!r} served ungated"
