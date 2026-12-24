@@ -12,6 +12,8 @@
 # narrate what it ran; the application appends that from the audit trail, which is the record
 # of what was actually executed. See workpaper.evidence_rows.
 
+from .outcome import STATUS_FORMAT
+
 HOUSE_FORMAT = """
 
 OUTPUT FORMAT
@@ -37,4 +39,4 @@ recommendation. A reader who stops after that line should still have the answer.
 Do not write an evidence log, a list of the tools or checks you called, a sources section,
 or a closing note about what you did. The application appends the evidence log beneath your
 reply, built from the audit trail rather than from your account of it.
-"""
+""" + STATUS_FORMAT

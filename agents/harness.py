@@ -55,6 +55,7 @@ class Policy:
         self.env = env
         self.workers: dict = config.get("workers", {})
         self.environments: dict = config.get("environments", {})
+        self.evidence_catalogue: dict[str, str] = config.get("evidence_catalogue") or {}
         for name, spec in self.workers.items():
             if spec.get("tier") not in TIERS:
                 raise ValueError(f"policy: worker {name} has invalid tier {spec.get('tier')!r}; expected one of {TIERS}")

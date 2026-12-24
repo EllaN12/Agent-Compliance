@@ -12,10 +12,12 @@
 .env
 .venv/
 __pycache__/
-data/checkpoints.db
+data/checkpoints.db*
 data/audit/
 data/frameworks_chroma.db/
-data/frameworks_chroma_v2.db/
+# AICPA copyright; the app uses ssae_18_summary.md instead
+data/frameworks/ssae-18.pdf
+data/frameworks_chroma_v*.db/
 evals/audit_evals.jsonl
 evals/last_run.json
 .git/

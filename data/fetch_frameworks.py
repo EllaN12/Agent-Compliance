@@ -5,8 +5,8 @@ repository:
 
   * The NIST publications are US Government works in the public domain, but they are
     ~10 MB and are better fetched than vendored.
-  * SSAE No. 18 is an AICPA publication and is copyrighted. It may be used locally; it
-    may not be redistributed here.
+  * SSAE No. 18 is AICPA copyright and is not needed: the app uses our own summary,
+    data/frameworks/ssae_18_summary.md.
 
 Run this to see what is present and where to get what is missing:
 
@@ -66,15 +66,6 @@ SOURCES: list[SourceDoc] = [
         "US Government work — public domain",
         True,
         "65d6101d806502875aadb0fd19a75c3a9cc9a5e9461129e9398a39192d8202d2",
-    ),
-    SourceDoc(
-        "ssae-18.pdf",
-        "SSAE No. 18 — Attestation Standards: Clarification and Recodification",
-        "AICPA",
-        "https://www.aicpa-cima.com/resources/download/ssae-no-18",
-        "Copyright AICPA — local use only, NOT redistributable",
-        False,
-        "a9e3076e783a8b3a4f826953dfc77b28d1c938bf461a214f5b00daa3eaba8011",
     ),
 ]
 

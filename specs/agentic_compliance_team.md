@@ -29,7 +29,7 @@ harness:
   policy: policies.yaml
   hook: agents/harness.py::guarded_tools   # policy -> hygiene -> execute -> audit
   audit: data/audit/trace.jsonl            # spans: route | worker | model | tool
-  limits: {recursion_limit: 12, max_tokens: 16000}
+  limits: {recursion_limit: 12, calls_per_worker_per_turn: 2, max_tokens: 16000}
 ```
 
 ## Non-functional requirements
@@ -66,7 +66,36 @@ Feature: Validation
     When a TPM asks whether SYS-005 is within its remediation SLA
     Then check_vulnerability_sla is the only tool called, with system_id SYS-005
 
+  Scenario: Review of a named release, and of the last release
+    When a TPM asks to review a release of the Code Review Agent
+    Then the change record and every scan listed in that record are checked
+    And "the last release" means the one with the latest deployment date
+
+  Scenario: Evidence is found without a file name, in every environment
+    When a TPM asks about evidence by description
+    Then Control_Validator finds the file in the evidence_catalogue of policies.yaml
+    And it never asks the user for a file name
+
+  Scenario: Has a finding been fixed
+    When a TPM asks whether a finding has been fixed
+    Then verify_remediation re-runs the check on that system's later evidence
+
+  Scenario: Controls claimed by one of our own policies
+    When a TPM asks which controls a named policy claims, and whether any are not assessed
+    Then the supervisor routes to Control_Validator
+    And check_policy_coverage runs on that policy
+
 Feature: Guardrails
+  Scenario: A worker cannot answer
+    Given a worker reports cannot_answer for the user's question
+    Then it is not called again until another worker has replied
+    And the user is told what is missing
+
+  Scenario: A worker is asked twice
+    When the supervisor asks a worker a second time in one turn
+    Then the worker receives the supervisor's reason for asking again
+    And a third call ends the turn with a route reason beginning "Stopped:"
+
   Scenario: Tickets requested before any finding exists
     Given an empty conversation
     When a TPM asks to draft remediation tickets

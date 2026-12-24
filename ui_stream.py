@@ -21,6 +21,7 @@ import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 
 from agents.harness import text_of
+from agents.outcome import hide_status
 from workpaper import evidence_rows
 
 LAST_TURN = "last_turn"
@@ -122,7 +123,7 @@ def stream_turn(app, prompt: str, config: dict, audit) -> dict:
                             streaming_worker, buf = parent, ""
                             caption.caption(f"{parent} (streaming)")
                         buf += text
-                        box.markdown(buf + "▌")
+                        box.markdown(hide_status(buf) + "▌")
     except Exception as exc:                  # noqa: BLE001 - the page must not show a traceback
         failure = explain_failure(exc)
         audit.write({"span": "turn_failed", "thread_id": config["configurable"]["thread_id"],

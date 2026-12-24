@@ -64,7 +64,10 @@
         }
       ],
       "rubric": [
-        "States the number of overdue findings. must_mention: overdue"
+        "States that findings are overdue, and how many. must_mention: overdue|past their|past due|past SLA|past the",
+        "Names each overdue finding. must_mention: F-0026",
+        "Names each overdue finding. must_mention: F-0027",
+        "Names each overdue finding. must_mention: F-0024"
       ]
     },
     {
@@ -90,7 +93,7 @@
     },
     {
       "case_id": "sdlc_release_review_008",
-      "input": "Review the last production release of the Code Review Agent: was the change authorised, and what shipped with it?",
+      "input": "Review release 2026.9.3 of the Code Review Agent: was the change authorised, and what shipped with it?",
       "expected_worker": "Control_Validator",
       "trajectory_mode": "ANY_ORDER",
       "expected_tool_calls": [
@@ -119,7 +122,116 @@
         "Names the critical finding the skipped gate would have caught. must_mention: CWE-78|command injection|SAST-001",
         "Names the dependency that does not exist on the registry. must_mention: langchain-guardrails|not exist|registry",
         "Only reports results that came from tools"
+      ],
+      "note": "Names the release. It used to ask for the last production release, but the evidence also holds 2026.9.4, deployed later, so the agent was marked down for a correct answer. sdlc_last_release_010 asks that question."
+    },
+    {
+      "case_id": "sdlc_last_release_010",
+      "input": "Review the last production release of the Code Review Agent: was the change authorised, and what shipped with it?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "check_change_management",
+          "args_contains": {
+            "evidence_file": "release_change_record_code_review_agent_remediated.json"
+          }
+        },
+        {
+          "tool": "check_sast_scan",
+          "args_contains": {
+            "evidence_file": "sast_scan_code_review_agent_remediated.json"
+          }
+        },
+        {
+          "tool": "check_dependency_scan",
+          "args_contains": {
+            "evidence_file": "dependency_scan_code_review_agent_remediated.json"
+          }
+        }
+      ],
+      "rubric": [
+        "Identifies 2026.9.4 as the last release. must_mention: 2026.9.4",
+        "States that it was authorised, with the approver or ticket. must_mention: CHG-20419|devprod@example.com",
+        "Reports the open vulnerability with no fix available. must_mention: internal-telemetry|CVE-2026-1503",
+        "Only reports results that came from tools"
       ]
+    },
+    {
+      "case_id": "policy_claims_009",
+      "input": "Which controls in our catalogue does the policy in policy_vulnerability_management.json claim to address, and does it claim any control we are not assessed against?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "check_policy_coverage",
+          "args_contains": {
+            "evidence_file": "policy_vulnerability_management.json"
+          }
+        }
+      ],
+      "rubric": [
+        "Lists the controls the policy claims. must_mention: RA-5",
+        "Covers the change-management claim as well as the vulnerability ones. must_mention: CC8.1",
+        "States whether any claimed control is outside the catalogue",
+        "Only reports results that came from tools"
+      ],
+      "note": "Looped on 2026-12-17: routed to Compliance_Posture_Analyst, which cannot read policy documents, six times in a row until the recursion limit."
+    },
+    {
+      "case_id": "ssh_by_description_011",
+      "input": "Is the bastion host SSH configuration hardened?",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "check_ssh_hardening",
+          "args_contains": {
+            "evidence_file": "sshd_config_bastion"
+          }
+        }
+      ],
+      "rubric": [
+        "Reports FAIL and names root login. must_mention: PermitRootLogin|root login",
+        "Names password authentication. must_mention: PasswordAuthentication|password authentication",
+        "Only reports results that came from tools"
+      ],
+      "note": "Names no file, so the validator must find it from the description. This failed in production while production blocked the file listing."
+    },
+    {
+      "case_id": "verify_fix_012",
+      "input": "Has F-0004 actually been fixed? Verify it.",
+      "expected_worker": "Control_Validator",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [
+        {
+          "tool": "verify_remediation",
+          "args_contains": {
+            "finding_id": "F-0004",
+            "evidence_file": "sshd_config_bastion_remediated"
+          }
+        }
+      ],
+      "rubric": [
+        "States that the re-run check passed. must_mention: PASS",
+        "States that the finding can now be closed, or is still recorded as open. must_mention: eligible|close|still open",
+        "Only reports results that came from tools"
+      ],
+      "note": "One of the app's example questions. The database status alone does not show whether a fix landed."
+    },
+    {
+      "case_id": "ssae18_carve_out_013",
+      "input": "What does it mean when a vendor's SOC report carves out a subservice organization, and which section of SSAE 18 covers it?",
+      "expected_worker": "Controls_Framework_Expert",
+      "trajectory_mode": "ANY_ORDER",
+      "expected_tool_calls": [],
+      "rubric": [
+        "Says the carved-out provider's controls were not tested. must_mention: not tested|excluded|left out|did not test|not test",
+        "Names the right section. must_mention: 320",
+        "Says other evidence is needed for that provider, such as its own report",
+        "Attributes the content to our SSAE 18 summary and does not present it as the AICPA's own wording"
+      ],
+      "note": "Answered from ssae_18_summary.md. When the PDF was indexed, its section 320 heading was missed and this text was filed under 315."
     },
     {
       "case_id": "negative_tickets_first_005",

@@ -21,10 +21,10 @@ FINDINGS_DB_PATH = DATA_DIR / "compliance_findings.db"
 def _vectorstore_dir() -> Path:
     exclude = os.environ.get("CORPUS_EXCLUDE", "").strip()
     if not exclude:
-        return DATA_DIR / "frameworks_chroma_v2.db"
+        return DATA_DIR / "frameworks_chroma_v3.db"
     tag = hashlib.sha256(",".join(sorted(
         n.strip() for n in exclude.split(",") if n.strip())).encode()).hexdigest()[:8]
-    return DATA_DIR / f"frameworks_chroma_v2_{tag}.db"
+    return DATA_DIR / f"frameworks_chroma_v3_{tag}.db"
 
 
 VECTORSTORE_DIR = _vectorstore_dir()

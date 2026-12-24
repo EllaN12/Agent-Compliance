@@ -49,7 +49,7 @@ than a blank page.
 ## Build and push the image
 
 **Cloud Build (preferred).** `cloudbuild.yaml` builds the image, runs the test suites inside
-it, verifies that the shipped vector store excludes `SSAE No. 18`, and pushes to Artifact
+it, verifies that the image holds the SSAE 18 summary and not the AICPA text, and pushes to Artifact
 Registry only if every step passes.
 
 ```bash
@@ -108,9 +108,9 @@ they do not appear in the service configuration.
 
 | Configuration | Behaviour |
 |---|---|
-| `AGENT_ENV=prod` with `APP_PASSCODE` set | Visitors must enter the passcode |
-| `AGENT_ENV=prod` with `APP_PUBLIC=1` | Served without a passcode, as an explicit decision. This is the configuration of the current demonstration environment |
-| `AGENT_ENV=prod` with neither | The application refuses to serve |
+| `APP_PASSCODE` set | Visitors must enter the passcode |
+| `APP_PUBLIC=1` | Served without a passcode, as an explicit decision. This is the configuration of the current demonstration environment |
+| Neither | Served without a passcode |
 
 The deployment runs with `APP_PUBLIC=1` and no passcode. The Claude Console workspace spend
 limit is therefore the only hard ceiling on cost; set it before deploying. To gate the

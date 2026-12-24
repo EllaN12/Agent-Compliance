@@ -20,7 +20,7 @@ is the agent harness:
 | Read-only data access | `mode=ro` SQLite, `is_safe_select` | Writes or stacked statements via generated SQL |
 | Evidence path allowlist | `_resolve_evidence` | Path traversal out of `data/evidence/` |
 | Argument hygiene | `sanitize_args` | Credential-shaped strings reaching a tool call |
-| Passcode gate on the public endpoint | `gate.py`, `APP_PASSCODE` | Opportunistic traffic consuming the model budget. Fails closed when `AGENT_ENV=prod` and no passcode is set, **unless** `APP_PUBLIC=1` says the endpoint is deliberately open. With the gate off, the Console workspace spend limit is the only hard ceiling |
+| Passcode gate on the public endpoint | `gate.py`, `APP_PASSCODE` | Opportunistic traffic consuming the model budget. On only when a passcode is set; with none, the endpoint is open in every environment, so check the page after a deploy meant to be gated. With the gate off, the Console workspace spend limit is the only hard ceiling |
 | Spend guard | `agents/budget.py` + a Console workspace spend limit | A visitor, or a loop, spending the month's model budget |
 | Audit trail | `data/audit/trace.jsonl` | Unattributable actions |
 

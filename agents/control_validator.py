@@ -16,7 +16,8 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from .config import EVIDENCE_DIR, FINDINGS_DB_PATH
-from .harness import create_tool_worker
+from .harness import Policy, create_tool_worker
+from .outcome import STATUS_FORMAT
 
 TODAY = date(2026, 9, 14)
 SLA_DAYS = {"critical": 15, "high": 30, "medium": 90, "low": 180}
@@ -237,8 +238,7 @@ def verify_remediation(finding_id: str, evidence_file: str = "") -> dict:
     else:
         if not evidence_file:
             return _result([control_id], "ERROR", finding_id,
-                           f"{check.name} needs an evidence_file. Call list_evidence_files "
-                           f"to see what is available for {system_id}.")
+                           f"{check.name} needs an evidence_file belonging to {system_id}.")
         evidence_system = _evidence_system_id(evidence_file)
         if evidence_system and evidence_system != system_id:
             return _result([control_id], "ERROR", finding_id,
@@ -463,6 +463,9 @@ def check_change_management(evidence_file: str) -> dict:
         return _result(controls, "ERROR", evidence_file, "Not a change record.")
 
     issues, metrics = [], {"release": r.get("release"), "environment": r.get("environment"),
+                           "deployed_at": r.get("deployed_at"), "commit": r.get("commit"),
+                           # the scans of this release, so they are not guessed from file names
+                           "release_evidence": r.get("artifacts") or {},
                            "author": r.get("author"), "deployed_by": r.get("deployed_by")}
     approvers = [a.get("approver") for a in r.get("approvals", [])]
     metrics["approvers"] = approvers
@@ -644,25 +647,47 @@ VALIDATOR_TOOLS = [
 SYSTEM_PROMPT = (
     "You are a Control Validator. You verify whether security and AI-governance controls "
     "are implemented by running the available checks against evidence files. Rules:\n"
-    "1. Call list_evidence_files first if you are unsure which files exist.\n"
+    "1. Take file names from the EVIDENCE FILES list below, matching the user's words to the "
+    "   descriptions. Never guess a name or ask the user for one. If nothing listed fits, "
+    "   call list_evidence_files once; if nothing there fits either, say that no such evidence "
+    "   is held. Where a file has an 'after the fix' version, assess the "
+    "   original and mention that the later version exists; use the later one when the user asks "
+    "   for it or asks whether something was fixed.\n"
     "2. Only report PASS/FAIL results that came from a tool. Never guess.\n"
     "3. Several checks across several files: a table, one row per check - evidence | "
     "   controls | status | short phrase. One subject assessed on several dimensions (a "
     "   vendor report, a policy, a system): a report with a section per dimension, because "
     "   those dimensions need sentences and sentences do not belong in table cells. Either "
     "   way it is the answer, not a log of your activity - the run log is appended for you.\n"
-    "4. To confirm a fix landed, call verify_remediation with the finding_id - never "
+    "4. To confirm a fix landed, call verify_remediation with the finding_id and, for checks "
+    "   that read a file, that system's 'after the fix' file, or its only file if there is no "
+    "   such version. Say which file you used. If it reports that evidence is needed and none "
+    "   is listed for that system, say the fix cannot be verified. Never "
     "   close a finding on the basis of a description of the fix.\n"
     "5. A SOC 2 report is evidence about a vendor, not a control framework. Assess it with "
 "   check_vendor_soc2_report and report the reliance verdict, not just PASS/FAIL.\n"
 "6. A policy check establishes that a document is governed and which controls it claims. "
+"   The control catalogue is the findings database's list of controls we are assessed "
+"   against, so check_policy_coverage alone answers whether a claimed control is assessed. "
 "   Whether its text actually satisfies a control is a judgement, not a check - say so, and "
 "   defer that reasoning to Controls_Framework_Expert rather than asserting it yourself.\n"
-"7. If no check applies to the request, say so and list what you can check."
+"7. To review a release, check its change record, then every scan listed in that record's "
+"   release_evidence. If several releases exist and none was named, the last one is the one "
+"   with the latest deployed_at.\n"
+"8. If no check applies to the request, say so and list what you can check."
+    + STATUS_FORMAT
 )
+
+
+def evidence_list(policy: Policy) -> str:
+    """The declared evidence files that exist, for the prompt."""
+    lines = [f"- {name}: {what}" for name, what in policy.evidence_catalogue.items()
+             if (EVIDENCE_DIR / name).is_file()]
+    return "\n\nEVIDENCE FILES\n" + "\n".join(lines or ["(none held)"])
 
 
 def create_control_validator(llm, policy=None, audit=None):
     """Tool-calling loop through the harness: policy check -> hygiene -> execute -> audit."""
-    return create_tool_worker(llm, VALIDATOR_TOOLS, SYSTEM_PROMPT, worker_name="Control_Validator",
+    policy = policy or Policy.load()
+    return create_tool_worker(llm, VALIDATOR_TOOLS, SYSTEM_PROMPT + evidence_list(policy), worker_name="Control_Validator",
                               policy=policy, audit=audit)

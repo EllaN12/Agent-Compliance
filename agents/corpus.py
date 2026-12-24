@@ -10,11 +10,10 @@
 #   NIST SP 800-53r5    AC-6  LEAST PRIVILEGE              -> one chunk per control
 #   AI RMF Playbook     GOVERN 1.1                         -> one chunk per subcategory
 #   NIST CSF 2.0        GV.OC-01: ...                      -> one chunk per outcome
-#   SSAE No. 18         AT-C Section 205                   -> one chunk per AT-C section
 #
 # Two corpora, not one (the distinction the architecture was missing):
 #   corpus="framework"  what the BANK is assessed against  -> 800-53, AI RMF, CSF 2.0, ISO
-#   corpus="standard"   how third-party assurance WORKS    -> SSAE 18
+#   corpus="standard"   how third-party assurance WORKS    -> our summary of SSAE 18
 #
 # The SOC 2 Trust Services Criteria are deliberately NOT in the index. The criteria text
 # is AICPA copyright and cannot be redistributed, and a paraphrase cannot support the
@@ -25,16 +24,12 @@
 # A vendor's SOC 2 report is neither framework nor standard. It is evidence, and
 # evidence lives in data/evidence/.
 #
-# CORPUS_EXCLUDE drops publications from the index by framework name, comma-separated. It
-# exists for the public deployment: running locally is reading documents you hold, but
-# serving retrieved text from a public URL is distribution, and SSAE 18 is AICPA copyright.
-# The deployed image sets CORPUS_EXCLUDE="SSAE No. 18" (see Dockerfile); the local corpus is
-# unchanged, so vendor-reliance questions still have grounding when you work on them.
+# SSAE 18 is AICPA copyright too, so it is indexed only as our own summary with paragraph
+# references (ssae_18_summary.md), here and in the deployed image alike. The PDF was once
+# indexed locally and left out in production, which made the two answer differently.
 #
-# This does not weaken the vendor SOC 2 assessment itself. That verdict comes from
-# check_vendor_soc2_report in control_validator.py - a deterministic check over an evidence
-# file - not from retrieved standard text. What is lost is the ability to answer "what does
-# AT-C 305 require" from the source, which the expert will now say it cannot do.
+# CORPUS_EXCLUDE drops publications from the index by framework name, comma-separated.
+# Nothing sets it by default.
 
 from __future__ import annotations
 
@@ -70,15 +65,24 @@ class Source:
     corpus: str                 # "framework" | "standard"
     pattern: str                # heading regex, MULTILINE; group(1) = id, group(2) = title
     requires_near: tuple = ()    # heading is real only if one of these follows it
+    start: str = ""              # read from the first match of this (MULTILINE) ...
+    end: str = ""                # ... up to the next match of this; "" = no bound
 
 
 SOURCES: list[Source] = [
     Source(
         "NIST.SP.800-53r5.pdf", "NIST SP 800-53 Rev. 5", "framework",
-        r"^[ \t]*([A-Z]{2}-\d+(?:\(\d+\))?)[ \t]{2,}([A-Z][A-Z0-9 &,/()\-']{4,})[ \t]*$",
+        # One space is enough after the id. Requiring two matched "AC-9  PREVIOUS..." but not
+        # "AC-10 CONCURRENT...", so 135 two-digit controls had no entry and their text was
+        # indexed, and cited, under the control before them (AC-17 as AC-9).
+        r"^[ \t]*([A-Z]{2}-\d+)[ \t]+([A-Z][A-Z0-9 &,/()\-'’|]{3,})[ \t]*$",
         # The control id also appears in the table of contents and in page headers; a real
         # catalog entry is followed by the Control:/Discussion: structure.
         requires_near=("Control:", "Discussion:", "Control Enhancements:"),
+        # The catalogue only. Chapter 2 prints AU-4 as a worked example, and the references
+        # and appendices would otherwise be read as part of the last control, SR-12.
+        start=r"^[ \t]*AC-1[ \t]+POLICY AND PROCEDURES[ \t]*$",
+        end=r"^[ \t\f]*REFERENCES[ \t]*$",
     ),
     Source(
         "AI_RMF_Playbook.pdf", "NIST AI RMF Playbook", "framework",
@@ -89,16 +93,20 @@ SOURCES: list[Source] = [
         # CSF 2.0 lists its outcomes as bullets: "o GV.OC-01: The organizational mission..."
         r"^[ \t]*o?[ \t]*((?:GV|ID|PR|DE|RS|RC)\.[A-Z]{2}-\d{2})[ \t]*:[ \t]*(.*)$",
     ),
-    Source(
-        "ssae-18.pdf", "SSAE No. 18", "standard",
-        r"^[ \t]*(AT-C [Ss]ection \d+)[ \t]*\*?[ \t]*$",
-    ),
 ]
 
 # ISO 27001 Annex A is not redistributable, so no PDF exists for it here; the paraphrased
 # markdown is its stand-in and is labelled as such in the file itself.
+#
+# The agent governance file is ours: paraphrased AI RMF subcategories plus the internal agent
+# manifest standard. It has its own name so it is never cited as NIST's text.
+# nist_800_53_selected.md is left out on purpose - the full catalogue is indexed from the PDF.
+INTERNAL_AGENT_GOVERNANCE = "Internal Agent Governance Summary"
+SSAE_18_SUMMARY = "SSAE 18 Summary"      # ours as well; never cite it as the AICPA's text
 MARKDOWN_SOURCES = {
     "iso_27001_annex_a.md": ("ISO/IEC 27001 Annex A", "framework"),
+    "nist_ai_rmf_and_agent_governance.md": (INTERNAL_AGENT_GOVERNANCE, "framework"),
+    "ssae_18_summary.md": (SSAE_18_SUMMARY, "standard"),
 }
 
 
@@ -116,6 +124,10 @@ def _pdf_to_text(path: Path) -> str:
 
 def _cut_at_headings(text: str, src: Source) -> list[tuple[str, str, str]]:
     """-> [(control_id, title, body)] cut at each heading match."""
+    if src.start and (first := re.search(src.start, text, flags=re.MULTILINE)):
+        text = text[first.start():]
+    if src.end and (last := re.search(src.end, text, flags=re.MULTILINE)):
+        text = text[:last.start()]
     matches = [m for m in re.finditer(src.pattern, text, flags=re.MULTILINE)]
     if src.requires_near:
         kept = []
@@ -168,7 +180,7 @@ def _documents_for(src: Source, directory: Path) -> list[Document]:
     return docs
 
 
-def _markdown_documents(directory: Path) -> list[Document]:
+def summary_documents(directory: Path = FRAMEWORKS_DIR) -> list[Document]:
     splitter = MarkdownHeaderTextSplitter(
         headers_to_split_on=[("#", "framework_heading"), ("##", "control_heading")])
     sub = RecursiveCharacterTextSplitter(chunk_size=MAX_CHARS, chunk_overlap=CHUNK_OVERLAP)
@@ -205,6 +217,13 @@ def corpus_frameworks() -> list[str]:
     return [n for n in names if n not in excluded]
 
 
+def available_frameworks(directory: Path = FRAMEWORKS_DIR) -> list[str]:
+    """corpus_frameworks() narrowed to those whose source file is present on disk."""
+    files = {s.framework: s.filename for s in SOURCES}
+    files.update({fw: name for name, (fw, _) in MARKDOWN_SOURCES.items()})
+    return [fw for fw in corpus_frameworks() if (directory / files[fw]).exists()]
+
+
 def load_corpus(directory: Path = FRAMEWORKS_DIR) -> list[Document]:
     """Every chunk carries framework, control id and corpus ('framework' | 'standard')."""
     excluded = excluded_frameworks()
@@ -213,7 +232,7 @@ def load_corpus(directory: Path = FRAMEWORKS_DIR) -> list[Document]:
         if src.framework in excluded:
             continue
         docs.extend(_documents_for(src, directory))
-    docs.extend(d for d in _markdown_documents(directory)
+    docs.extend(d for d in summary_documents(directory)
                 if d.metadata["framework"] not in excluded)
     return docs
 

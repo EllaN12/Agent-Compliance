@@ -13,8 +13,7 @@ should not do again"). Keep this tight; task-specific detail lives in each proje
 
 ## Repository
 
-Standalone. The sibling Model & Analytics Audit Team lives in its own repository and
-shares the harness, policy and eval design, but no code.
+Standalone. Run it only from its own `.venv` and `.env` (`./scripts/run_app.sh`).
 
 ## Conventions
 - One worker = one file in `agents/`, one job, its own system prompt, its own tool list.
@@ -44,8 +43,8 @@ python data/fetch_frameworks.py          # which source PDFs to download (see DA
 pytest tests/test_closed_loop.py tests/test_corpus_and_retrieval.py
 python tests/test_harness.py             # script-style (OI-08)
 python tests/test_validator_tools.py     # script-style (OI-08)
-python evals/run_evals.py --all   # trigger / trajectory / judge evals (needs ANTHROPIC_API_KEY)
-streamlit run app.py
+./scripts/py.sh evals/run_evals.py --all   # trigger / trajectory / judge evals (needs ANTHROPIC_API_KEY)
+./scripts/run_app.sh
 ```
 A change ships when tests pass AND evals meet the gate (trigger >= 90%, negatives hold,
 pass^k on trajectories). A passing demo is not a passing eval.

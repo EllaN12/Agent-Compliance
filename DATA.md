@@ -32,12 +32,12 @@ this corpus was built and tested against.
 | SP 800-53 Rev. 5 | NIST | US Government work, public domain | No — fetch locally |
 | CSF 2.0 (CSWP 29) | NIST | US Government work, public domain | No — fetch locally |
 | AI RMF Playbook | NIST | US Government work, public domain | No — fetch locally |
-| SSAE No. 18 | AICPA | **Copyright AICPA** — local use only | No — never redistributed |
+| SSAE No. 18 | AICPA | **Copyright AICPA** | Not used — our own summary is indexed instead |
 | SOC 2 Trust Services Criteria | AICPA | **Copyright AICPA** | Not indexed at all — see below |
 
 The NIST documents *could* legally be redistributed; they are excluded because they are
-~10 MB and a manifest is the better engineering choice. SSAE No. 18 is excluded because
-redistributing it would infringe AICPA's copyright.
+~10 MB and a manifest is the better engineering choice. The SSAE No. 18 text is
+not used at all, in the repository, the index or the image, because it is AICPA copyright.
 
 ### Why the SOC 2 criteria are not in the corpus
 
@@ -54,44 +54,43 @@ holding its text, which is consistent with standard GRC tooling practice.
 ### The Markdown summaries
 
 `data/frameworks/*.md` are **original paraphrased summaries** written for this project,
-labelled as such in each file, used for tests and for offline development when the PDFs
-are absent. They are not reproductions of official control text.
+labelled as such in each file. They are not reproductions of official control text.
+
+| File | Indexed as |
+|---|---|
+| `iso_27001_annex_a.md` | `ISO/IEC 27001 Annex A` (no PDF can be held) |
+| `nist_ai_rmf_and_agent_governance.md` | `Internal Agent Governance Summary`, so it is never cited as NIST text |
+| `ssae_18_summary.md` | `SSAE 18 Summary`, with paragraph numbers to look up; never cited as the AICPA's text |
+| `nist_800_53_selected.md` | Not indexed; the full catalogue comes from the PDF |
+
+A new file must be listed in `agents/corpus.py` to be indexed. It is then added on next use.
+Edits to a file that is already indexed are picked up the next time the application starts.
 
 ## Two separate corpora
 
 `agents/corpus.py` separates what a bank is *assessed against* from how third-party
 assurance *works*:
 
-- `corpus="framework"` — NIST 800-53, AI RMF, CSF 2.0, ISO 27001
-- `corpus="standard"` — SSAE 18
+- `corpus="framework"` — NIST 800-53, AI RMF, CSF 2.0, ISO 27001, internal agent governance summary
+- `corpus="standard"` — our summary of SSAE 18
 
-### What the deployed image indexes
+### The deployed image indexes the same corpus
 
-`CORPUS_EXCLUDE` drops publications from the index by framework name. The container sets
-`CORPUS_EXCLUDE="SSAE No. 18"`, so the public demonstration indexes only the NIST publications and the
-ISO paraphrase.
+SSAE 18 used to be indexed from the PDF locally and left out of the deployed image, so the two
+answered differently. Both now index `ssae_18_summary.md`. The PDF is listed in `.dockerignore`
+and `.gcloudignore`, and `cloudbuild.yaml` fails the build if the PDF or its text is in the image.
 
-The rationale is the copyright position set out above, applied one step further. Not committing
-the PDF keeps it out of the repository, but the vector store built from it holds the same text
-chunked, and the whole purpose of `Controls_Framework_Expert` is to retrieve and display it.
-Reading a lawfully held document locally constitutes use; serving excerpts of it from a
-public URL to any holder of the link constitutes distribution. The NIST publications that remain are US
-government works and carry no such restriction.
+The summary covers every section of SSAE 18 in about 12,500 words, too long to give the model
+whole. A question about assurance reports gets its most relevant topics, each complete, ranked by
+meaning and by shared words (`assurance_summary` in `agents/controls_framework_expert.py`). Each
+`##` heading is one topic, so keep a heading to one subject when editing.
 
-This exclusion has no effect on the following:
+The summary describes SSAE 18 as issued; SSAE 19 to 23 have since amended it. It cannot supply
+the standard's exact wording, and the expert is told to say so and give the paragraph to look up.
+The vendor SOC 2 reliance verdict does not depend on it: that comes from
+`check_vendor_soc2_report`, a deterministic check over an evidence file.
 
-- **The vendor SOC 2 reliance verdict is unaffected.** It comes from
-  `check_vendor_soc2_report`, a deterministic check over an evidence file, not from retrieved
-  standard text. Opinion, coverage gap, carve-outs, unmet CUECs and testing exceptions are all
-  still assessed.
-- **The retrieval budget is unaffected.** SSAE 18 was the only publication in the `standard`
-  group, so excluding it would have left that group's budget unspendable and dropped every
-  answer from seven passages to four. `retrieval_groups()` hands an orphaned budget to the
-  surviving group instead.
-
-The exclusion removes the ability to answer "what does AT-C 305 require" from the source. The expert is given
-the list of publications actually held and will say the text is not available rather than
-answer from memory.
+`CORPUS_EXCLUDE` can still drop a publication by framework name. Nothing sets it by default.
 
 A vendor's SOC 2 report is neither; it is evidence, and evidence lives in `data/evidence/`.
 
