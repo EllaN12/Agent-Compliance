@@ -10,6 +10,7 @@ import re
 from collections import Counter
 from math import log
 from pathlib import Path
+from threading import RLock
 
 from langchain_core.documents import Document
 from langchain_core.messages import BaseMessage
@@ -298,7 +299,18 @@ def edited_summaries(store) -> set[str]:
             != sorted(texts)}
 
 
+# Chroma cannot be opened twice at once in one process: visitors whose first questions arrived
+# together got "Could not connect to tenant" instead of an answer.
+_STORE_LOCK = RLock()
+
+
 def get_vectorstore(persist_directory: Path = VECTORSTORE_DIR):
+    """The Chroma store, opened by one caller at a time. See _open_vectorstore."""
+    with _STORE_LOCK:
+        return _open_vectorstore(persist_directory)
+
+
+def _open_vectorstore(persist_directory: Path):
     """Connect to the Chroma store, building it on first use and completing a partial one.
 
     Chunks are sized to the embedder's 256-word-piece window by agents/corpus.py, so
@@ -411,8 +423,10 @@ def create_controls_framework_expert(llm, k: int = 6):
     def format_docs(docs: list[Document]) -> str:
         return "\n\n".join(
             f"[{d.metadata.get('framework')} {d.metadata.get('control', '')}"
-            + (f" - {d.metadata['coverage']}" if d.metadata.get("coverage") else "")
-            + f"]\n{d.page_content}"
+            + "]\n"
+            # Kept outside the brackets, or it is copied into the citation.
+            + (f"({d.metadata['coverage']})\n" if d.metadata.get("coverage") else "")
+            + d.page_content
             for d in docs
         )
 

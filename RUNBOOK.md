@@ -17,7 +17,7 @@ on a spend-capped workspace
 |---|---|
 | Health check | `GET /_stcore/health` → `ok` |
 | Application port | 8501 |
-| Audit trail | `data/audit/trace.jsonl` locally; a mounted Cloud Storage bucket in production (JSONL, one span per line) |
+| Audit trail | `data/audit/trace.jsonl` locally; in production, a Cloud Storage bucket if one is mounted (JSONL, one span per line) |
 | Filed tickets | `data/tickets/filed_tickets.jsonl` |
 | Policy | `policies.yaml` — loaded at process start only |
 | Recursion cap | 12 model calls per turn (cost circuit breaker) |

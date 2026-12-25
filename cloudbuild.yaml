@@ -62,5 +62,5 @@ steps:
     args: ["push", "$_IMAGE"]
 
 substitutions:
-  _IMAGE: us-central1-docker.pkg.dev/agentic-compliance-demo/apps/agentic-compliance-team:latest
+  _IMAGE: us-central1-docker.pkg.dev/propane-net-518411-t0/apps/agentic-compliance-team:latest
 timeout: 3600s

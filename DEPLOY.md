@@ -120,8 +120,8 @@ endpoint again, create an `app-passcode` secret, attach it with
 ### Durable audit trail
 
 `agents/budget.py` computes spend from the audit trail, so the trail must outlive individual
-containers for the spend caps to be meaningful. The deployed service mounts a Cloud Storage
-bucket and writes one shard per process:
+containers for the spend caps to be meaningful. The
+current service has no bucket attached. To add one, writing one shard per process:
 
 ```bash
 gcloud run services update agentic-compliance-team --region "$GCP_REGION" \

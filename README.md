@@ -4,7 +4,7 @@ A supervisor-orchestrated multi-agent team that automates the compliance loop a
 Technical Program Manager runs by hand: **analyze risk → triage findings → validate
 controls → draft remediation**. LangGraph / LangChain 1.x, running **Claude Sonnet 5**.
 
-**Demonstration environment:** <https://agentic-compliance-team-asd5c5ecia-uc.a.run.app>.
+**Demonstration environment:** <https://agentic-compliance-team-721432357346.us-central1.run.app>.
 Access does not require a passcode; because each query incurs model usage charges, spending
 limits are enforced. The service is hosted on **Google Cloud Run** and scales to zero when
 idle, so the first request after a period of inactivity is subject to a start-up delay of
@@ -126,8 +126,9 @@ summary is used locally and in the deployed application.
 ## Where it is deployed
 
 **Google Cloud Run**, `us-central1`, 1 vCPU / 2 GB, `--min-instances 0 --max-instances 2`,
-startup CPU boost on, second-generation execution environment. The API key and the audit
-bucket are mounted from Secret Manager and Cloud Storage; nothing sensitive is in the image.
+startup CPU boost on, second-generation execution environment. The API key
+is mounted from Secret Manager; nothing sensitive is in the image. No audit bucket is attached to the
+current service, so its audit trail is lost when an instance stops; `DEPLOY.md` shows how to add one.
 
 Cloud Run costs approximately **$0** for this workload: it scales to zero, requires no load
 balancer, and its free tier comfortably accommodates demonstration-level traffic. The
