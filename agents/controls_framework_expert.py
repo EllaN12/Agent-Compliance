@@ -8,11 +8,13 @@
 
 import re
 from collections import Counter
+from functools import lru_cache
 from math import log
 from pathlib import Path
 from threading import RLock
 
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_core.messages import BaseMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -299,6 +301,25 @@ def edited_summaries(store) -> set[str]:
             != sorted(texts)}
 
 
+class LocalEmbeddings(Embeddings):
+    """Chroma's default local embedder, remembering recent questions.
+
+    One question is searched once per publication, and Chroma embedded it afresh each time:
+    about 30 times a turn, which took most of a minute on the deployed single CPU.
+    """
+
+    def __init__(self):
+        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+        self._embed = DefaultEmbeddingFunction()
+        self._query = lru_cache(maxsize=256)(lambda text: self.embed_documents([text])[0])
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [[float(x) for x in vector] for vector in self._embed(texts)]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._query(text)
+
+
 # Chroma cannot be opened twice at once in one process: visitors whose first questions arrived
 # together got "Could not connect to tenant" instead of an answer.
 _STORE_LOCK = RLock()
@@ -323,7 +344,7 @@ def _open_vectorstore(persist_directory: Path):
     from langchain_chroma import Chroma
 
     store = Chroma(
-        embedding_function=None,  # Chroma default local embedder - see note above
+        embedding_function=LocalEmbeddings(),
         persist_directory=str(persist_directory),
     )
     # Checking only for an empty store is not enough. An index built before the PDFs were

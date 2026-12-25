@@ -79,14 +79,14 @@ printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --dat
 gcloud run deploy agentic-compliance-team \
   --image "$IMAGE" --region "$GCP_REGION" --port 8501 \
   --cpu 1 --memory 2Gi --cpu-boost --execution-environment gen2 \
-  --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
+  --min-instances 0 --max-instances 2 --concurrency 80 --timeout 3600 \
   --session-affinity \
   --allow-unauthenticated \
   --set-env-vars AGENT_ENV=prod,APP_PUBLIC=1,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
   --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
 ```
 
-Four of these flags are required specifically for Streamlit or for cost control:
+Five of these flags are required specifically for Streamlit or for cost control:
 
 - `--session-affinity`. Streamlit holds a websocket and keeps session state in the server
   process. Without affinity a reconnect can reach another instance, and the visitor's thread
@@ -96,6 +96,8 @@ Four of these flags are required specifically for Streamlit or for cost control:
 - `--max-instances 2`. A denial-of-wallet control rather than a capacity decision: every
   instance can incur Claude API charges, and the workspace spend limit is the only hard
   ceiling (`SECURITY.md`).
+- `--concurrency 80`. One page load fetches many small files at once. At 20, four visitors together
+  had chart files rejected.
 - `--cpu-boost`. Shortens the cold start accepted by setting `--min-instances 0`.
 
 Secrets are passed by reference with `--set-secrets`, never by value with `--set-env-vars`, so

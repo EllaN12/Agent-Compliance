@@ -17,6 +17,21 @@ applies when the topic has its own section, from 305 to 320 (par. .06). The topi
 anything, such as investment returns, system security controls or greenhouse gas figures (par.
 .01).
 
+## AT-C Preface - The sections SSAE 18 contains
+SSAE 18 has nine numbered sections after the preface:
+
+- 105: rules common to every engagement
+- 205: examinations
+- 210: reviews
+- 215: agreed-upon procedures
+- 305: forecasts and projections
+- 310: pro forma financial information
+- 315: compliance with laws, contracts and other requirements
+- 320: controls at a service organization that affect customers' financial reporting (SOC 1)
+- 395: management's discussion and analysis
+
+This list and the topics under each section are in this summary.
+
 ## AT-C Preface - What each side is responsible for
 The work exists to give readers more confidence in information someone else is responsible for
 (par. .07). It rests on that other party owning the subject and its claim about it, keeping it
