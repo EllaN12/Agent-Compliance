@@ -1,7 +1,7 @@
 # Deployment
 
 The service is deployed as a container on **Google Cloud Run**. The model is reached through
-the **first-party Claude API**, and the API key and passcode are held in **Google Secret
+the **first-party Claude API**, and the API key is held in **Google Secret
 Manager**. Step-by-step provisioning is set out in [RUNBOOK.md](RUNBOOK.md) §2; this document
 records the design decisions and the configuration that the deployment depends on.
 
@@ -49,7 +49,7 @@ than a blank page.
 ## Build and push the image
 
 **Cloud Build (preferred).** `cloudbuild.yaml` builds the image, runs the test suites inside
-it, verifies that the shipped vector store excludes `SSAE No. 18`, and pushes to Artifact
+it, verifies that the image holds the SSAE 18 summary and not the AICPA text, and pushes to Artifact
 Registry only if every step passes.
 
 ```bash
@@ -75,19 +75,18 @@ an arm64 image fails to start with an exec format error.
 gcloud services enable run.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com
 
 printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
-printf '%s' "$APP_PASSCODE"      | gcloud secrets create app-passcode      --data-file=-
 
 gcloud run deploy agentic-compliance-team \
   --image "$IMAGE" --region "$GCP_REGION" --port 8501 \
   --cpu 1 --memory 2Gi --cpu-boost --execution-environment gen2 \
-  --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
+  --min-instances 0 --max-instances 2 --concurrency 80 --timeout 3600 \
   --session-affinity \
   --allow-unauthenticated \
-  --set-env-vars AGENT_ENV=prod,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
-  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest,APP_PASSCODE=app-passcode:latest
+  --set-env-vars AGENT_ENV=prod,APP_PUBLIC=1,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
+  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
 ```
 
-Four of these flags are required specifically for Streamlit or for cost control:
+Five of these flags are required specifically for Streamlit or for cost control:
 
 - `--session-affinity`. Streamlit holds a websocket and keeps session state in the server
   process. Without affinity a reconnect can reach another instance, and the visitor's thread
@@ -97,6 +96,8 @@ Four of these flags are required specifically for Streamlit or for cost control:
 - `--max-instances 2`. A denial-of-wallet control rather than a capacity decision: every
   instance can incur Claude API charges, and the workspace spend limit is the only hard
   ceiling (`SECURITY.md`).
+- `--concurrency 80`. One page load fetches many small files at once. At 20, four visitors together
+  had chart files rejected.
 - `--cpu-boost`. Shortens the cold start accepted by setting `--min-instances 0`.
 
 Secrets are passed by reference with `--set-secrets`, never by value with `--set-env-vars`, so
@@ -109,18 +110,20 @@ they do not appear in the service configuration.
 
 | Configuration | Behaviour |
 |---|---|
-| `AGENT_ENV=prod` with `APP_PASSCODE` set | Visitors must enter the passcode |
-| `AGENT_ENV=prod` with `APP_PUBLIC=1` | Served without a passcode, as an explicit decision. This is the configuration of the current demonstration environment |
-| `AGENT_ENV=prod` with neither | The application refuses to serve |
+| `APP_PASSCODE` set | Visitors must enter the passcode |
+| `APP_PUBLIC=1` | Served without a passcode, as an explicit decision. This is the configuration of the current demonstration environment |
+| Neither | Served without a passcode |
 
-When the endpoint is served without a passcode, the Claude Console workspace spend limit is
-the only hard ceiling on cost.
+The deployment runs with `APP_PUBLIC=1` and no passcode. The Claude Console workspace spend
+limit is therefore the only hard ceiling on cost; set it before deploying. To gate the
+endpoint again, create an `app-passcode` secret, attach it with
+`--update-secrets APP_PASSCODE=app-passcode:latest` and remove `APP_PUBLIC`.
 
 ### Durable audit trail
 
 `agents/budget.py` computes spend from the audit trail, so the trail must outlive individual
-containers for the spend caps to be meaningful. The deployed service mounts a Cloud Storage
-bucket and writes one shard per process:
+containers for the spend caps to be meaningful. The
+current service has no bucket attached. To add one, writing one shard per process:
 
 ```bash
 gcloud run services update agentic-compliance-team --region "$GCP_REGION" \

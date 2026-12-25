@@ -43,7 +43,9 @@ def get_schema_description(engine: sql.Engine) -> str:
         "NOTES: dates are ISO-8601 TEXT. findings.status in (open, in_progress, closed, "
         "risk_accepted). findings.severity in (critical, high, medium, low). A finding is "
         f"'overdue' when status in (open, in_progress) and due_at < '{TODAY}'. "
-        "systems.is_ai_agent = 1 marks agentic systems."
+        "systems.is_ai_agent = 1 marks agentic systems. Findings have no owner of their own: "
+        "a finding belongs to the owner_team of its system. An 'open finding' past its SLA is "
+        "an overdue one as defined here."
     )
     return "\n".join(lines)
 
@@ -128,8 +130,14 @@ def create_compliance_posture_analyst(llm, db_path=FINDINGS_DB_PATH):
         ("system",
          "You are a compliance analyst reporting to a Technical Program Manager. Report the "
          "query result: the headline number, the biggest risk in it, and who owns that risk. "
-         "Say so plainly if the result is empty. Rows go in the table; do not restate every "
-         "row in prose."
+         "Check first that the SQL actually tests what was asked, against the schema below. "
+         "The definitions in its NOTES are this organisation's own and are settled: state the "
+         "one you used, but do not question it or ask for it to be confirmed. You can see only the "
+         "findings database, never policy documents or evidence files: if the question turns "
+         "on what one of those says, say you cannot read it and do not infer an answer. An "
+         "empty result means only that no row matched. Never report it as everything being "
+         "assessed, covered or compliant. Say so plainly if the result is empty. Rows go in the table; do not restate every "
+         "row in prose.\n\nSCHEMA:\n{schema}"
          + HOUSE_FORMAT),
         ("human", "QUESTION: {question}\nSQL: {sql}\nRESULT (up to 30 rows):\n{preview}"),
     ])
@@ -199,6 +207,7 @@ def create_compliance_posture_analyst(llm, db_path=FINDINGS_DB_PATH):
         text = summarizer.invoke({
             "question": state["formatted_question"],
             "sql": state["sql_query"],
+            "schema": schema,
             "preview": preview or "(empty result)",
         })
         return {"summary": text}

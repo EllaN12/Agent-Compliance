@@ -8,12 +8,38 @@
 #                  under requires_approval and is blocked until a human approves it at runtime
 version: 1
 
-environments:
-  dev:
-    blocked_tools: []
-  prod:
-    # Ad-hoc evidence listing is a dev convenience; in prod the validator works from named files.
-    blocked_tools: [list_evidence_files]
+# One set of rules for every environment. A rule that held only in the deployed copy blocked the
+# validator's file listing there, and no local test or eval could see it. AGENT_ENV labels the
+# audit trail and changes nothing else.
+
+# The evidence the validator is told about, so it can match a request to a file without
+# guessing at names. An entry whose file is absent is skipped; a file that is not here can
+# still be found with list_evidence_files.
+evidence_catalogue:
+  iam_policy_ci_runner.json: "IAM policy, CI runner (SYS-002)"
+  iam_policy_ci_runner_remediated.json: "after the fix: IAM policy, CI runner (SYS-002)"
+  iam_policy_lit_review_agent.json: "IAM policy, Literature Review Agent (SYS-004)"
+  sshd_config_bastion: "SSH config, bastion host (SYS-001)"
+  sshd_config_bastion_remediated: "after the fix: SSH config, bastion host (SYS-001)"
+  sshd_config_build_host: "SSH config, build host (SYS-002)"
+  tls_config_lb.json: "TLS config, load balancer (SYS-007)"
+  tls_config_lb_remediated.json: "after the fix: TLS config, load balancer (SYS-007)"
+  tls_config_datalake.json: "TLS config, Research Data Lake (SYS-001)"
+  tls_config_datalake_remediated.json: "after the fix: TLS config, Research Data Lake (SYS-001)"
+  agent_manifest_code_review.json: "agent manifest, Code Review Agent (SYS-005)"
+  agent_manifest_code_review_remediated.json: "after the fix: agent manifest, Code Review Agent (SYS-005)"
+  agent_manifest_compliance_triage.json: "agent manifest, Compliance Triage Agent (SYS-008)"
+  vendor_soc2_northwind_cloud.json: "vendor SOC 2 report, Northwind Cloud (used by SYS-001)"
+  vendor_soc2_atlas_identity.json: "vendor SOC 2 report, Atlas Identity (used by SYS-007)"
+  release_change_record_code_review_agent.json: "change record, Code Review Agent release 2026.9.3 (SYS-005)"
+  release_change_record_code_review_agent_remediated.json: "change record, Code Review Agent release 2026.9.4 (SYS-005)"
+  sast_scan_code_review_agent.json: "SAST scan of Code Review Agent release 2026.9.3 (SYS-005)"
+  sast_scan_code_review_agent_remediated.json: "SAST scan of Code Review Agent release 2026.9.4 (SYS-005)"
+  dependency_scan_code_review_agent.json: "dependency scan of Code Review Agent release 2026.9.3 (SYS-005)"
+  dependency_scan_code_review_agent_remediated.json: "dependency scan of Code Review Agent release 2026.9.4 (SYS-005)"
+  policy_access_control.json: "access control policy"
+  policy_access_control_remediated.json: "after the fix: access control policy"
+  policy_vulnerability_management.json: "vulnerability and change management policy"
 
 workers:
   Controls_Framework_Expert:

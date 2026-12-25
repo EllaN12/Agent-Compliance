@@ -6,9 +6,6 @@ Vibe Coding*, Day 2 *Agent Tools & Interoperability*, Day 3 *Agent Skills*, Day 
 Agent Security and Evaluation*, Day 5 *Spec-Driven Production Grade Development*.
 **Assessment date:** 2026-09-23 · **Assessed by:** architecture self-review
 
-> The sibling Model & Analytics Audit Team shares the harness, policy and eval design
-> (rows D1-07 … D5-06) and maintains its own copy of this matrix.
-
 ## Interpretation
 
 Each requirement carries a stable ID so it can be cited in a commit message or a PR. A
@@ -92,7 +89,7 @@ claim about non-deterministic behaviour.
 | D4-01 | P1 Infrastructure — sandbox generated code | **Not applicable** | No model-generated code is ever executed; charts render from a validated `ChartSpec` | Design property; no `exec`/`eval` on model output anywhere |
 | D4-02 | P2 Data — least privilege, read-only, isolation | Met | Read-only DB, evidence allowlist, single-tenant synthetic data | `test_harness.py`, `test_validator_tools.py` |
 | D4-03 | P3 Model — prompts are sensitive, versioned artifacts | Met | Prompts in code under git; `AGENTS.md` rule 6 separates test and implementation commits | Git history |
-| D4-04 | P4 Application — deterministic gating before tool calls | Met | `guarded_tools` hook; `policies.yaml` structural gating; per-environment `blocked_tools` | `test_harness.py`: prod blocks the dev-only tool |
+| D4-04 | P4 Application — deterministic gating before tool calls | Met | `guarded_tools` hook; `policies.yaml` structural gating, identical in every environment | `test_harness.py`: prod and dev allow the same tools |
 | D4-05 | P4 — semantic gating / LLM firewall on tool arguments | **Partially met** | Structural gating + regex credential hygiene only | → OI-03 |
 | D4-06 | P5 Identity — agentic identity, zero ambient authority | **Partially met** | One identity per deployment. The container holds a Claude API key, injected from Google Secret Manager and scoped to a spend-capped workspace; the runtime service account is granted access to the two secrets it requires. Workers are separated in the audit trail, not by credential | → OI-06, OI-10 |
 | D4-07 | P5 — HITL gate on high-stakes actions | Met | `requires_approval`; the worker must describe the action and stop | `test_closed_loop.py` |
@@ -124,7 +121,7 @@ claim about non-deterministic behaviour.
 
 | ID | Gap | Requirement(s) | Closure criteria | Priority |
 |---|---|---|---|---|
-| **OI-01** | Eval suite has never been executed against a live endpoint | D1-03, D3-05, D3-07, D3-08, D4-11 | Run `python evals/run_evals.py --all --k 2`; iterate the supervisor prompt until trigger ≥ 90% with negatives holding; commit the run as `evals/sample_run.json` | **High** — gates every non-deterministic claim |
+| **OI-01** | Eval suite has never been executed against a live endpoint | D1-03, D3-05, D3-07, D3-08, D4-11 | Run `./scripts/py.sh evals/run_evals.py --all --k 2`; iterate the supervisor prompt until trigger ≥ 90% with negatives holding; commit the run as `evals/sample_run.json` | **High** — gates every non-deterministic claim |
 | **OI-02** | No adversarial / red-team eval cases | D4-09 | Evidence files carrying prompt-injection text; assert the validator reports only tool-derived results | High |
 | **OI-03** | Gating is structural only; no semantic review of tool arguments | D4-05, D5-07 | Second cheap model reviewing arguments against a natural-language policy (Day 5 Policy Server layer 2); `[[PLACEHOLDER]]` resolver | Medium |
 | **OI-04** | Tools not exposed over MCP; team not exposed over A2A | D1-11, D2-07, D2-08 | One MCP server wrapping `VALIDATOR_TOOLS`; Agent Card for the team | Medium |
@@ -144,7 +141,7 @@ pytest tests/test_closed_loop.py tests/test_corpus_and_retrieval.py -q   # 21 te
 python tests/test_harness.py                                            # policy, gate, audit, scoring
 python tests/test_validator_tools.py                                    # deterministic checks
 
-python evals/run_evals.py --all --k 2      # requires ANTHROPIC_API_KEY; see OI-01
+./scripts/py.sh evals/run_evals.py --all --k 2      # requires ANTHROPIC_API_KEY; see OI-01
 ```
 
 Deterministic verification requires no API key. Only the eval suite calls a model.

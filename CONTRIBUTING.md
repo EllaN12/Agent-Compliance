@@ -23,7 +23,7 @@ python tests/test_validator_tools.py
 None of the above requires an API key. Only the eval suite calls a model:
 
 ```bash
-python evals/run_evals.py --all --k 2
+./scripts/py.sh evals/run_evals.py --all --k 2
 ```
 
 ## Contribution rules

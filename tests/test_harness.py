@@ -28,7 +28,6 @@ from evals.trajectory import (  # noqa: E402
 REAL_WORKERS = {"Control_Validator": VALIDATOR_TOOLS}
 FIRST_WORKER = "Control_Validator"
 FIRST_TOOL_ARGS = {}                       # list_evidence_files takes no arguments
-PROD_BLOCKED = ("Control_Validator", "list_evidence_files")
 WRITER = "Remediation_Writer"
 
 
@@ -86,8 +85,10 @@ except PolicyViolation:
     check("undeclared tool rejected at construction", True)
 
 prod = Policy(policy.config, env="prod")
-check("prod env blocks the dev-only tool", not prod.is_tool_allowed(PROD_BLOCKED[0], PROD_BLOCKED[1]), PROD_BLOCKED[1])
-check("dev env allows it", policy.is_tool_allowed(PROD_BLOCKED[0], PROD_BLOCKED[1]))
+differs = [(w, t) for w in policy.workers for t in policy.allowed_tools(w)
+           if prod.is_tool_allowed(w, t) != policy.is_tool_allowed(w, t)
+           or prod.requires_approval(w, t) != policy.requires_approval(w, t)]
+check("prod and dev allow exactly the same tools", not differs, str(differs))
 # The writer is the team's only action_allowed worker: it may file a ticket, and every
 # tool it may file with must be gated behind human approval.
 check("writer is action_allowed", policy.tier(WRITER) == "action_allowed")

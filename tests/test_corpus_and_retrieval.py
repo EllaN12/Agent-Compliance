@@ -45,7 +45,7 @@ def test_every_chunk_fits_the_embedder_window():
 def test_all_five_publications_are_present():
     frameworks = {d.metadata["framework"] for d in CORPUS}
     for expected in ("NIST SP 800-53 Rev. 5", "NIST AI RMF Playbook", "NIST CSF 2.0",
-                     "SSAE No. 18", "ISO/IEC 27001 Annex A"):
+                     "SSAE 18 Summary", "ISO/IEC 27001 Annex A"):
         assert expected in frameworks, f"{expected} missing from the corpus"
 
 
@@ -63,7 +63,7 @@ def test_the_two_corpora_are_tagged():
     assert {d.metadata["corpus"] for d in CORPUS} == {"framework", "standard"}
     standards = {d.metadata["framework"] for d in CORPUS
                  if d.metadata["corpus"] == "standard"}
-    assert standards == {"SSAE No. 18"}
+    assert standards == {"SSAE 18 Summary"}
 
 
 @requires_pdfs
@@ -75,15 +75,20 @@ def test_chunks_carry_a_citable_control_id():
         assert known in controls, f"{known} not indexed"
 
 
-@requires_pdfs
-def test_ssae18_at_c_sections_are_indexed():
-    """This PDF carries AT-C 105, 205 and 305 in full. 105 + 205 are the two a SOC 2
-    examination is performed under, which is what the third-party work needs. AT-C 320
-    (SOC 1) is referenced in the preface but not included in this document."""
+def test_the_ssae18_summary_is_indexed_by_section():
+    """105 and 205 are the two a SOC 2 examination is performed under; 320 is SOC 1 and
+    defines type 1 / type 2, carve-outs and complementary controls."""
     ids = {d.metadata["control"] for d in CORPUS
-           if d.metadata["framework"] == "SSAE No. 18"}
-    assert "AT-C Section 105" in ids
-    assert "AT-C Section 205" in ids
+           if d.metadata["framework"] == "SSAE 18 Summary"}
+    assert {"AT-C Section 105", "AT-C Section 205", "AT-C Section 320"} <= ids
+
+
+def test_the_aicpa_text_is_never_indexed():
+    """SSAE 18 is AICPA copyright. Only our own summary may be indexed, locally as well as in
+    the deployed image, so the two give the same answers."""
+    assert not [s for s in SOURCES if "ssae" in s.filename.lower()]
+    ssae = {d.metadata["source"] for d in CORPUS if "SSAE" in d.metadata["framework"]}
+    assert ssae == {"ssae_18_summary.md"}
 
 
 @requires_pdfs
@@ -168,7 +173,7 @@ def test_a_dominant_publication_cannot_crowd_out_the_others():
         "NIST AI RMF Playbook": [1.4, 1.45, 1.5, 1.55],
         "NIST CSF 2.0": [1.6, 1.65, 1.7, 1.75],
         "ISO/IEC 27001 Annex A": [1.8, 1.85, 1.9, 1.95],
-        "SSAE No. 18": [1.2, 1.25, 1.3, 1.35],
+        "SSAE 18 Summary": [1.2, 1.25, 1.3, 1.35],
     })
     got = [d.metadata["framework"] for d in retrieve(store, "q")]
     assert got.count("NIST SP 800-53 Rev. 5") == MAX_PER_FRAMEWORK
@@ -183,15 +188,15 @@ def test_a_publication_with_nothing_relevant_drops_out_on_score():
         "NIST AI RMF Playbook": [0.3, 0.4],
         "NIST CSF 2.0": [1.9],
         "ISO/IEC 27001 Annex A": [1.95],
-        "SSAE No. 18": [0.5],
+        "SSAE 18 Summary": [0.5],
     })
     got = [d.metadata["framework"] for d in retrieve(store, "q")]
     assert "ISO/IEC 27001 Annex A" not in got
 
 
 def test_the_standards_budget_is_spendable():
-    """SSAE 18 is the only publication in its group, so a per-publication cap there would
+    """The SSAE 18 summary is the only publication in its group, so a per-publication cap there would
     bind against itself and leave part of the budget unusable."""
-    store = FakeStore({"SSAE No. 18": [1.0, 1.1, 1.2, 1.3]})
-    got = [d for d in retrieve(store, "q") if d.metadata["framework"] == "SSAE No. 18"]
+    store = FakeStore({"SSAE 18 Summary": [1.0, 1.1, 1.2, 1.3]})
+    got = [d for d in retrieve(store, "q") if d.metadata["framework"] == "SSAE 18 Summary"]
     assert len(got) == K_STANDARD

@@ -4,20 +4,15 @@ The app spends real money on every turn, so a public URL is an open invitation t
 workspace budget - Day 4 calls this denial-of-wallet. A shared passcode is not an identity
 system; it is enough to keep the endpoint off opportunistic traffic, and honest about that.
 
-Behaviour:
-  AGENT_ENV=prod, APP_PASSCODE set       gate on
-  AGENT_ENV=prod, no passcode            REFUSES to serve - a missing passcode is almost
-                                         always an accident, and the accident is an ungated
-                                         paid endpoint
-  AGENT_ENV=prod, no passcode, APP_PUBLIC=1
-                                         serves ungated, deliberately
-  AGENT_ENV=dev                          no gate unless APP_PASSCODE is set
+Behaviour, the same in every environment:
+  APP_PASSCODE set                       gate on
+  APP_PASSCODE set, APP_PUBLIC=1         open; the secret can stay in the store
+  no passcode                            open
 
-APP_PUBLIC exists so that "open to everyone" is a decision someone made and can be seen to
-have made, rather than a variable someone forgot. Deleting the gate entirely would have
-removed the distinction between those two, which is the only part of this worth keeping: a
-secret that fails to resolve looks exactly like a secret nobody configured, and without the
-flag both would silently serve.
+There used to be a production-only rule that refused to serve with no passcode and no
+APP_PUBLIC. It was removed so the deployed app and a local run behave alike. The consequence:
+a passcode that fails to reach the service leaves it open instead of stopping it, so check the
+page itself after a deploy that is meant to be gated.
 
 With the gate off, the ONLY hard ceiling on spend is the Claude Console workspace limit,
 because the API enforces it. SPEND_CAP_USD_* and MAX_TURNS_PER_SESSION are advisory - they
@@ -31,7 +26,6 @@ import os
 import streamlit as st
 
 PASSCODE = os.environ.get("APP_PASSCODE", "")
-IS_PROD = os.environ.get("AGENT_ENV", "dev") == "prod"
 IS_PUBLIC = os.environ.get("APP_PUBLIC", "") == "1"
 
 
@@ -40,15 +34,8 @@ def require_passcode() -> None:
     if IS_PUBLIC:
         return   # deliberately ungated; the workspace spend limit is the backstop
 
-    if IS_PROD and not PASSCODE:
-        st.error(
-            "This deployment is misconfigured: APP_PASSCODE is not set while AGENT_ENV=prod. "
-            "Refusing to serve an ungated public endpoint. Set APP_PUBLIC=1 if you meant to."
-        )
-        st.stop()
-
     if not PASSCODE:
-        return  # local development
+        return
 
     if st.session_state.get("_authenticated"):
         return

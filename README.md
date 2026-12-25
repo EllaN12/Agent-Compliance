@@ -4,7 +4,7 @@ A supervisor-orchestrated multi-agent team that automates the compliance loop a
 Technical Program Manager runs by hand: **analyze risk → triage findings → validate
 controls → draft remediation**. LangGraph / LangChain 1.x, running **Claude Sonnet 5**.
 
-**Demonstration environment:** <https://agentic-compliance-team-asd5c5ecia-uc.a.run.app>.
+**Demonstration environment:** <https://agentic-compliance-team-721432357346.us-central1.run.app>.
 Access does not require a passcode; because each query incurs model usage charges, spending
 limits are enforced. The service is hosted on **Google Cloud Run** and scales to zero when
 idle, so the first request after a period of inactivity is subject to a start-up delay of
@@ -88,14 +88,14 @@ python data/fetch_frameworks.py           # lists the source PDFs to download - 
 ```
 
 The Chroma vector store for the framework corpus is built automatically the first time
-`Controls_Framework_Expert` is used (`data/frameworks_chroma.db`), using Chroma's built-in local
+`Controls_Framework_Expert` is used (`data/frameworks_chroma_v3.db`), using Chroma's built-in local
 embedder; the only external service dependency is the Claude API.
 
 ## Run
 
 ```bash
 python 01_agentic_compliance_team.py   # scripted walkthrough of the 4-step loop
-streamlit run app.py                   # chat UI with persistent threads + chart panel
+./scripts/run_app.sh                   # chat UI with persistent threads + chart panel
 ```
 
 The UI streams routing decisions, tool calls and worker tokens as they happen, and reports each
@@ -103,17 +103,32 @@ turn's latency / model calls / tokens from the audit trail. Runtime configuratio
 variables): `CLAUDE_MODEL`
 (default `claude-sonnet-5`), `CLAUDE_EFFORT` (workers; default `medium`), `CLAUDE_CACHE`
 (prompt caching, default on), `CORPUS_EXCLUDE`
-(publications to drop from the index, comma-separated — the deployed image sets
-`SSAE No. 18`; see `DATA.md`), `APP_PUBLIC` (`1` serves the endpoint with no passcode — an
-explicit decision, so a passcode that failed to resolve still fails closed), `AGENT_AUDIT_PATH`
+(publications to drop from the index, comma-separated; unset by default, see `DATA.md`), `APP_PUBLIC` (`1` keeps the app open even if `APP_PASSCODE` is set), `AGENT_AUDIT_PATH`
 and `AGENT_AUDIT_SHARD` (where the audit trail is written, and whether each process gets its
 own file — see **The audit trail as the system of record** below).
+
+### Note: where SSAE 18 answers come from
+
+SSAE No. 18, the standard behind SOC reports, is AICPA copyright, so this project does not
+index, ship or quote its text. Questions about it are answered from
+[`data/frameworks/ssae_18_summary.md`](data/frameworks/ssae_18_summary.md), a summary written
+for this project in its own words, with paragraph numbers to look up in the standard. The same
+summary is used locally and in the deployed application.
+
+- It covers the concepts in every section, condensed from about 104,000 words to 12,500. The
+  sample reports are listed by paragraph, not reproduced.
+- It is cited as `SSAE 18 Summary` and is not the AICPA's wording. The standard prevails.
+- It describes SSAE 18 as issued. SSAE 19 to 23 have since amended it, so check the current
+  AICPA standards before relying on a detail.
+- Whether a vendor's SOC 2 report can be relied on is decided by a coded check on the report,
+  not by this summary.
 
 ## Where it is deployed
 
 **Google Cloud Run**, `us-central1`, 1 vCPU / 2 GB, `--min-instances 0 --max-instances 2`,
-startup CPU boost on, second-generation execution environment. The API key and the audit
-bucket are mounted from Secret Manager and Cloud Storage; nothing sensitive is in the image.
+startup CPU boost on, second-generation execution environment. The API key
+is mounted from Secret Manager; nothing sensitive is in the image. No audit bucket is attached to the
+current service, so its audit trail is lost when an instance stops; `DEPLOY.md` shows how to add one.
 
 Cloud Run costs approximately **$0** for this workload: it scales to zero, requires no load
 balancer, and its free tier comfortably accommodates demonstration-level traffic. The
@@ -213,7 +228,7 @@ trace.
 
 ```bash
 python tests/test_harness.py            # policy, gate, audit, scoring - no API key
-python evals/run_evals.py --all --k 2   # needs ANTHROPIC_API_KEY; writes evals/last_run.json
+./scripts/py.sh evals/run_evals.py --all --k 2   # needs ANTHROPIC_API_KEY; writes evals/last_run.json
 ```
 Full scorecard: `AGENTIC_ENGINEERING_REVIEW.md`.
 

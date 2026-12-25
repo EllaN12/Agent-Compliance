@@ -17,7 +17,7 @@ on a spend-capped workspace
 |---|---|
 | Health check | `GET /_stcore/health` → `ok` |
 | Application port | 8501 |
-| Audit trail | `data/audit/trace.jsonl` locally; a mounted Cloud Storage bucket in production (JSONL, one span per line) |
+| Audit trail | `data/audit/trace.jsonl` locally; in production, a Cloud Storage bucket if one is mounted (JSONL, one span per line) |
 | Filed tickets | `data/tickets/filed_tickets.jsonl` |
 | Policy | `policies.yaml` — loaded at process start only |
 | Recursion cap | 12 model calls per turn (cost circuit breaker) |
@@ -28,16 +28,16 @@ on a spend-capped workspace
 | Variable | Required | Notes |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Yes | Key scoped to a Claude Console workspace with a spend limit (phase 2). Create it with **no expiry**; expiry cannot be extended later (see §3.6) |
-| `AGENT_ENV` | No | `dev` (default) or `prod`; `prod` blocks `list_evidence_files` and makes the passcode gate fail closed |
+| `AGENT_ENV` | No | `dev` (default) or `prod`. A label recorded in the audit trail; it changes no rule |
 | `CLAUDE_MODEL` | No | `claude-sonnet-5` (default) or `claude-opus-5` |
 | `CLAUDE_EFFORT` | No | Worker reasoning effort; `medium` by default |
 | `CLAUDE_CACHE` | No | `1` by default; `0` disables prompt caching |
 | `SPEND_CAP_USD_MONTH` / `_DAY` | No | Application-level spend guard; 0 or unset means not enforced by the application |
 | `MAX_TURNS_PER_SESSION` | No | Limits the number of turns in one visitor session |
-| `APP_PASSCODE` | **In production, unless `APP_PUBLIC=1`** | Shared passcode for the public endpoint. With `AGENT_ENV=prod` and neither this nor `APP_PUBLIC` set, the application refuses to serve |
-| `APP_PUBLIC` | No | `1` serves the endpoint without a passcode in production. This is an explicit decision, so a passcode that failed to resolve still results in refusal rather than an open endpoint |
+| `APP_PASSCODE` | No | If set, visitors must enter it. If unset, the application is open, in every environment |
+| `APP_PUBLIC` | No | `1` keeps the application open even if a passcode is set |
 | `AGENT_AUDIT_PATH` / `AGENT_AUDIT_SHARD` | In production | Location of the audit trail, and `auto` to write one shard per process (see DEPLOY.md) |
-| `CORPUS_EXCLUDE` | No | Publications excluded from the index; the image sets `SSAE No. 18` (see DATA.md) |
+| `CORPUS_EXCLUDE` | No | Publications excluded from the index; unset by default (see DATA.md) |
 
 ---
 
@@ -143,9 +143,9 @@ pip install -r requirements.txt
 
 The installation retrieves pinned versions and should complete without resolver warnings.
 
-Create `.env` containing one value, `ANTHROPIC_API_KEY`, set to the key from phase 2. The
-defaults for all other settings are the intended configuration. `.env` is excluded from
-version control.
+Create `.env` containing two values: `ANTHROPIC_API_KEY`, set to the key from phase 2, and
+`APP_PUBLIC=1`, so that local runs open without a passcode. The defaults for all other settings
+are the intended configuration. `.env` is excluded from version control and from the image.
 
 Build the synthetic data:
 
@@ -181,11 +181,12 @@ problem, not a credentials problem — resolve it before incurring any cost.
 This is the first step that incurs cost, amounting to a few cents.
 
 ```bash
-streamlit run app.py
+./scripts/run_app.sh
 ```
 
-Open http://localhost:8501. In development `AGENT_ENV` is unset, so the passcode gate remains
-open. Submit the example question from the sidebar:
+Open http://localhost:8501. The application opens directly, with no passcode (`APP_PUBLIC=1` in
+`.env`, phase 3). The script always uses this project's `.venv` and `.env`, whatever the
+terminal has active or exported. Submit the example question from the sidebar:
 
 > *"Which controls apply to an agent that can merge pull requests on its own?"*
 
@@ -208,7 +209,7 @@ specified, costs approximately one dollar, and closes open item **OI-01** in the
 matrix.
 
 ```bash
-python evals/run_evals.py --all --k 2
+./scripts/py.sh evals/run_evals.py --all --k 2
 ```
 
 The runner reports each case as it executes, followed by a summary: trigger accuracy against
@@ -256,25 +257,23 @@ with describe access, and must never be included in the image.
 
 ```bash
 printf '%s' "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
-
-export APP_PASSCODE=$(python -c "import secrets; print(secrets.token_urlsafe(12))")
-printf '%s' "$APP_PASSCODE" | gcloud secrets create app-passcode --data-file=-
-echo "passcode: $APP_PASSCODE"
 ```
 
+The deployment is served without a passcode (`APP_PUBLIC=1`, phase 10); spend is bounded by
+the Claude Console workspace limit (11c). No passcode secret is created.
+
 Cloud Run resolves secrets using the service's runtime service account. Grant it access to
-the two secrets explicitly:
+the secret explicitly:
 
 ```bash
 export RUNTIME_SA=$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com
-for s in anthropic-api-key app-passcode; do
+for s in anthropic-api-key; do
   gcloud secrets add-iam-policy-binding $s \
     --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor
 done
 ```
 
-> **Checkpoint:** `gcloud secrets list` shows both secrets, and the passcode has been
-> recorded in a secure location.
+> **Checkpoint:** `gcloud secrets list` shows `anthropic-api-key`.
 
 ---
 
@@ -327,8 +326,8 @@ gcloud run deploy "$SERVICE" \
   --cpu 1 --memory 2Gi --cpu-boost --execution-environment gen2 \
   --min-instances 0 --max-instances 2 --concurrency 20 --timeout 3600 \
   --session-affinity --allow-unauthenticated \
-  --set-env-vars AGENT_ENV=prod,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
-  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest,APP_PASSCODE=app-passcode:latest
+  --set-env-vars AGENT_ENV=prod,APP_PUBLIC=1,SPEND_CAP_USD_MONTH=25,SPEND_CAP_USD_DAY=3,MAX_TURNS_PER_SESSION=12 \
+  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest
 
 gcloud run services describe "$SERVICE" --region "$GCP_REGION" --format='value(status.url)'
 ```
@@ -338,11 +337,12 @@ Without it, the spend caps reset whenever an instance stops.
 
 Settings with material consequences:
 
-- **`AGENT_ENV=prod`** activates the production `blocked_tools` in `policies.yaml` *and* makes
-  the passcode gate fail closed. Without it the application serves ungated.
+- **`AGENT_ENV=prod`** labels audit records as production. It changes no rule.
+- **`APP_PUBLIC=1`** serves the endpoint without a passcode, as a deliberate decision. The
+  hard spend ceiling is the Claude Console workspace limit (11c), not the application.
 - **`--max-instances 2`** bounds cost: each instance can incur Claude API charges.
-- **Secrets by reference, not value.** `--set-secrets`, never `--set-env-vars`, for the key
-  and the passcode, so the values never appear in the service configuration.
+- **Secrets by reference, not value.** `--set-secrets`, never `--set-env-vars`, for the key,
+  so the value never appears in the service configuration.
 - **`--session-affinity` and `--timeout 3600` are required, not tuning.** Streamlit holds a
   websocket and keeps session state in the server process; without affinity a reconnect can
   reach another instance and lose the visitor's thread, and the default 300 s timeout would
@@ -364,12 +364,9 @@ Four controls apply, all of them mandatory.
 > Only the browser check establishes the state of the gate.
 
 - Passcode prompt displayed: the gate is enabled.
-- Chat displayed directly: the endpoint is open. That is correct **only** if `APP_PUBLIC=1`
-  was set deliberately. If it was not, `AGENT_ENV` is not `prod`. Investigate, because the
-  production `blocked_tools` in `policies.yaml` depend on the same variable, so an ungated
-  application is also one with the production tool restrictions disabled.
-- An error refusing to serve: `AGENT_ENV=prod` with no passcode and no `APP_PUBLIC`. Set one
-  of the two.
+- Chat displayed directly: the endpoint is open to anyone with the link. If you intended a
+  passcode, `APP_PASSCODE` did not reach the service or `APP_PUBLIC=1` is set. The application
+  does not refuse to start without one, so this check is the only thing that catches it.
 
 > **Operating without a passcode is a deliberate decision, not a shortcut.** External
 > reviewers are unlikely to request a passcode, which is a legitimate reason to operate without
@@ -378,9 +375,13 @@ Four controls apply, all of them mandatory.
 > `SPEND_CAP_*` as telemetry rather than as a control: it is code executing within the system
 > it limits, and a visitor obtains a new session and turn counter by reloading the page.
 
-**11b. Confirm the spend guards are active.** The sidebar should show a budget bar reading
-*"demo budget: $0.00 of $25.00 this month"*. If a plain spend line is shown instead,
-`SPEND_CAP_USD_MONTH` was not passed to the container.
+**11b. Confirm the spend guards are active.** Spend is not displayed in the application, so
+check that the caps reached the container. The output should include `SPEND_CAP_USD_MONTH`,
+`SPEND_CAP_USD_DAY` and `MAX_TURNS_PER_SESSION`:
+
+```bash
+gcloud run services describe agentic-compliance-team --region us-central1 --format='yaml(spec.template.spec.containers[0].env)'
+```
 
 **11c. Confirm the workspace cap is in place.** In the Claude Console, the demonstration
 workspace should show its monthly spend limit. This is the only control the application
@@ -392,14 +393,14 @@ application's own guards are advisory code executing within the system being lim
 ID and a notification channel. Set the threshold at $10 although expected spend is $0; the
 purpose of the alert is to detect the case in which that expectation proves incorrect.
 
-> **Checkpoint:** the gate behaves as intended; the sidebar shows a budget bar; the Console
+> **Checkpoint:** the gate behaves as intended; the spend caps are set on the service; the Console
 > workspace shows a spend limit; the hosting budget exists.
 
 ---
 
 ### Phase 12 — Post-deployment smoke test
 
-Enter the passcode, if one is configured, and submit the phase 5 question on the deployed URL.
+Submit the phase 5 question on the deployed URL.
 
 > **Checkpoint:** a complete answer with a turn summary, a routing table and an evidence log
 > beneath it. A healthy container demonstrates only that Streamlit has started, not that the
@@ -422,7 +423,7 @@ Cloud Build trigger connected to the repository.
 
 ```bash
 gcloud run services delete "$SERVICE" --region "$GCP_REGION"
-gcloud secrets delete anthropic-api-key && gcloud secrets delete app-passcode
+gcloud secrets delete anthropic-api-key
 gcloud artifacts repositories delete apps --location=$GCP_REGION
 ```
 
@@ -440,10 +441,10 @@ source .venv/bin/activate
 python data/build_findings_db.py          # idempotent, seeded
 python data/build_remediated_evidence.py
 python data/fetch_frameworks.py           # confirms the source PDFs are present
-streamlit run app.py
+./scripts/run_app.sh
 ```
 
-The first run builds the Chroma vector store at `data/frameworks_chroma_v2.db` and downloads
+The first run builds the Chroma vector store at `data/frameworks_chroma_v3.db` and downloads
 the local ONNX embedder (~80 MB, once). The first start is therefore slow; the store is
 pre-built into the Docker image, so this does not occur in production.
 
@@ -478,7 +479,7 @@ Each full run incurs a cost of approximately $1 on the Sonnet 5 default, or appr
 $2–3 on Opus 5. Requires `ANTHROPIC_API_KEY`.
 
 ```bash
-python evals/run_evals.py --all --k 2
+./scripts/py.sh evals/run_evals.py --all --k 2
 ```
 
 Gate: trigger accuracy ≥ 90%, negative cases hold, `pass^k` on every trajectory. The run
@@ -615,8 +616,7 @@ error — if the tool changes anything, it belongs in `action_allowed` + `requir
 
 ### A tool returns "Policy Violation" within the conversation
 Unlike the preceding case, this indicates that the gate operated correctly. The model
-requested a tool the worker is not granted, or the environment blocks it (`AGENT_ENV=prod`
-blocks `list_evidence_files`). The worker receives the message and can self-correct. Action is
+requested a tool the worker is not granted. The worker receives the message and can self-correct. Action is
 required only if it recurs, which indicates that the worker's prompt and its allowlist are
 inconsistent.
 
@@ -636,7 +636,7 @@ rebuild:
 
 ```bash
 python data/fetch_frameworks.py --verify
-rm -rf data/frameworks_chroma_v2.db      # forces a rebuild on next use
+rm -rf data/frameworks_chroma_v3.db      # forces a rebuild on next use
 ```
 
 A digest mismatch is not necessarily an error, as publishers issue revisions. Re-run
@@ -644,10 +644,23 @@ A digest mismatch is not necessarily an error, as publishers issue revisions. Re
 pinned.
 
 ### `GraphRecursionError` / turn ends early
-The turn reached the 12-call cap. Typically, the supervisor is alternating between two
-workers. Inspect the `route` spans for that `thread_id` and read the `reason` field, which
-records why each hop was chosen. Correct the supervisor prompt; raising the cap addresses only
-the symptom and raises the cost ceiling.
+The turn reached the 12-step cap. The graph already prevents the usual causes (`team.py`):
+
+- a worker is called at most twice per question (`MAX_CALLS_PER_WORKER`), and the second call
+  carries the supervisor's reason for asking again;
+- a worker that reports `cannot_answer` is not called again until another worker has replied.
+
+When either rule ends a turn, the `route` span's `reason` begins `Stopped:`. Find them with:
+
+```bash
+grep '"reason": "Stopped:' data/audit/trace.jsonl
+```
+
+A `Stopped:` entry means the supervisor chose a worker that could not help. Read the `outcome`
+and `missing` fields on the `worker` spans for that `thread_id`, then correct the worker
+descriptions in `agents/supervisor.py` and add the question to `evals/eval_cases.json`; the
+evals fail any case where the guard steps in. Raising the cap addresses only the symptom and
+raises the cost ceiling.
 
 ### `pytest` collects nothing or aborts
 `test_harness.py` and `test_validator_tools.py` are script-style and call `sys.exit()` at
@@ -681,8 +694,16 @@ Symptoms: a spend spike, or many `route` spans from unrecognised threads.
    ```
 3. **Reduce exposure.** Set `CLAUDE_MODEL=claude-sonnet-5`, `CLAUDE_EFFORT=low` and
    `--max-instances 1`.
-4. If abuse persists, restore the passcode gate (remove `APP_PUBLIC`) before restoring public
-   access, or share the link only on request.
+4. If abuse persists, restore a passcode gate before restoring public access, or share the
+   link only on request:
+   ```bash
+   printf '%s' "$(python -c 'import secrets; print(secrets.token_urlsafe(12))')" \
+     | gcloud secrets create app-passcode --data-file=-   # or add a version if it exists
+   gcloud secrets add-iam-policy-binding app-passcode \
+     --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor
+   gcloud run services update "$SERVICE" --region "$GCP_REGION" \
+     --remove-env-vars APP_PUBLIC --update-secrets APP_PASSCODE=app-passcode:latest
+   ```
 
 ### Runaway cost
 1. Check spend: sum `output_tokens` across `model` spans for recent threads.

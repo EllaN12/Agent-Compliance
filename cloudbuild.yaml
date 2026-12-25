@@ -13,16 +13,9 @@
 # pyproject.toml's addopts skips the two script-style suites that call sys.exit at import
 # (OI-08); they are run as scripts in the same step so they are not quietly lost.
 #
-# CORPUS_EXCLUDE is cleared for the unit tests. The image sets it to "SSAE No. 18" because
-# that is what the public deployment serves, but tests like "all five publications are
-# present" are statements about the corpus loader, not about one deployment's configuration.
-# Running them against the deployed value made six of them fail for being right. The
-# exclusion has its own suite (test_corpus_exclusion.py) which sets the variable itself.
-#
 # What the IMAGE ships is a separate question from whether the code is correct, so the
-# verify step asks it separately - and asks it of the artifact, not the source. The ordering
-# trap in the Dockerfile (ENV after the build step) produces an image that passes every unit
-# test and still carries the text we decided not to serve.
+# verify step asks it separately, of the artifact: SSAE 18 is AICPA copyright, so the image
+# must hold our summary and neither the PDF nor its text.
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
@@ -38,7 +31,6 @@ steps:
           -v /workspace/tests:/app/tests \
           -w /app \
           -e ANTHROPIC_API_KEY=sk-ant-placeholder-used-only-to-construct-a-client \
-          -e CORPUS_EXCLUDE= \
           $_IMAGE sh -c "
             pip install --quiet --no-cache-dir pytest &&
             python -m pytest tests &&
@@ -54,12 +46,13 @@ steps:
       - |
         docker run --rm $_IMAGE python -c "
         from collections import Counter
-        from agents.corpus import excluded_frameworks
+        from pathlib import Path
         from agents.controls_framework_expert import get_vectorstore
         held = Counter(m.get('framework') for m in get_vectorstore().get(include=['metadatas'])['metadatas'])
-        print('excluded :', sorted(excluded_frameworks()))
         print('indexed  :', dict(held))
-        assert 'SSAE No. 18' not in held, 'SSAE 18 is in the shipped index; it must not be served publicly'
+        assert 'SSAE No. 18' not in held, 'the AICPA text is in the shipped index; it must not be served publicly'
+        assert not Path('data/frameworks/ssae-18.pdf').exists(), 'the SSAE 18 PDF is in the image; check .dockerignore'
+        assert held.get('SSAE 18 Summary'), 'the SSAE 18 summary is missing from the index'
         assert held.get('NIST SP 800-53 Rev. 5', 0) > 1000, 'the index looks empty - check .gcloudignore'
         print('image contents OK')
         "
@@ -69,5 +62,5 @@ steps:
     args: ["push", "$_IMAGE"]
 
 substitutions:
-  _IMAGE: us-central1-docker.pkg.dev/agentic-compliance-demo/apps/agentic-compliance-team:latest
+  _IMAGE: us-central1-docker.pkg.dev/propane-net-518411-t0/apps/agentic-compliance-team:latest
 timeout: 3600s

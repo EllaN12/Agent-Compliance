@@ -12,24 +12,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl poppler-ut
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Set BEFORE the vector store is built, not with the runtime ENV block below. The store is
-# only rebuilt when its directory is empty, and the directory name carries the exclusion
-# (agents/config.py), so setting this after the build would ship an index containing SSAE 18
-# and then rebuild a second one inside the container on the first request.
-#
-# SSAE 18 is dropped from the indexed corpus here, and only here. Running locally is reading
-# documents you hold; serving retrieved text from a public URL is distribution, and SSAE 18 is
-# AICPA copyright. The NIST publications that remain are US government works. The vendor SOC 2
-# reliance verdict is unaffected - it comes from a deterministic check over an evidence file,
-# not from retrieved standard text. See agents/corpus.py.
-ENV CORPUS_EXCLUDE="SSAE No. 18"
-
+# The index is the same one a local run builds. SSAE 18 is AICPA copyright, so it is indexed as
+# our own summary; the PDF is never copied into the image (.dockerignore).
 COPY . .
 # Everything that can be computed at build time is: synthetic data, trained models, vector store.
 # A cold container then only has to import Python and construct the graph.
 RUN python data/build_findings_db.py
 RUN python data/build_remediated_evidence.py
-RUN python -c "from agents.controls_framework_expert import get_vectorstore; get_vectorstore()"  # embeds ~6,900 chunks from the framework PDFs at build time (local ONNX embedder)
+RUN python -c "from agents.controls_framework_expert import get_vectorstore; get_vectorstore()"  # embeds ~5,800 chunks from the framework PDFs at build time (local ONNX embedder)
 
 ENV PYTHONUNBUFFERED=1 \
     CLAUDE_PLATFORM=api \

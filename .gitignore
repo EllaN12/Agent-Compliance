@@ -16,7 +16,7 @@ data/frameworks/*.pdf
 # Generated at build time
 data/checkpoints.db
 data/frameworks_chroma.db/
-data/frameworks_chroma_v2.db/
+data/frameworks_chroma_v*.db/
 
 # Runtime artifacts
 data/audit/

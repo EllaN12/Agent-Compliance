@@ -12,7 +12,7 @@
 #   ./scripts/rotate_key.sh
 set -euo pipefail
 
-PROJECT="${PROJECT:-agentic-compliance-demo}"
+PROJECT="${PROJECT:-propane-net-518411-t0}"
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-agentic-compliance-team}"
 SECRET="${SECRET:-anthropic-api-key}"

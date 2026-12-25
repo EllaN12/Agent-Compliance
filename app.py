@@ -26,7 +26,7 @@ TITLE = "Agentic Compliance Team"
 PREFIX = "compliance-workpaper"
 
 st.set_page_config(page_title="Agentic Compliance Team", page_icon="🛡️", layout="wide")
-require_passcode()   # fails closed in prod; see gate.py
+require_passcode()   # only if APP_PASSCODE is set; see gate.py
 st.title("🛡️ Agentic Compliance Team")
 st.caption(
     "Supervisor + Controls_Framework_Expert (RAG) + Compliance_Posture_Analyst (SQL/charts) "
@@ -108,12 +108,8 @@ with st.sidebar:
     def _budget(turns: int, _model: str):
         return check_budget(audit, _model, turns_this_session=turns)
 
+    # Enforced below, before a turn runs. Deliberately not displayed.
     budget = _budget(st.session_state["turns_used"], MODEL)
-    if budget.cap_month:
-        st.progress(min(budget.month_spend / budget.cap_month, 1.0),
-                    text=f"demo budget: ${budget.month_spend:.2f} of ${budget.cap_month:.2f} this month")
-    elif budget.month_spend:
-        st.caption(f"spend this month: ${budget.month_spend:.2f}")
     st.subheader("Human approval")
     st.caption(
         "`create_jira_ticket` is the team's only action_allowed tool. The harness blocks it "
